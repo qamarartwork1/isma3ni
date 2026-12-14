@@ -7,7 +7,7 @@
            cv.getContext('experimental-webgl');
   if (!gl) return;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var S = window.WORLD = { state: 'idle', cx: 0.5, cy: 0.42, orbY: 0.410, weak: 0 };
+  var S = window.WORLD = { state: 'idle', cx: 0.5, cy: 0.42, orbY: 0.410, weak: 0, band: 0 };
 
   /* ---------- رياضيات ---------- */
   function persp(fovy, aspect, near, far) {
@@ -76,7 +76,7 @@
 
   var orbP = prog(
     HEADV + 'attribute vec2 aP; void main(){ gl_Position = vec4(aP, 0.0, 1.0); }',
-    HEAD + 'uniform vec2 uRes; uniform float uOrbY;\n' + NOISE + '\n' + PAL + '\n' +
+    HEAD + 'uniform vec2 uRes; uniform float uOrbY; uniform float uBand;\n' + NOISE + '\n' + PAL + '\n' +
     'void main(){' +
     ' vec2 uv = (gl_FragCoord.xy - vec2(0.5*uRes.x, uOrbY*uRes.y)) / uRes.y;' +
     ' float R = 0.104;' +
@@ -104,6 +104,7 @@
     ' col += palA() * pow(1.0 - z, 10.0) * uHot * 0.90;' +
     ' col *= 1.0 - 0.18*uWeak;' +
     ' col += palB() * edge * shadowSide * 0.55;' +
+    ' col += palB() * uBand * 0.40 * pow(1.0 - z, 1.5);' +
     ' col *= 0.52 + 0.48*pow(z, 0.55);' +
     ' col *= 1.0 + uHot*0.22;' +
     ' float aBody = 1.0 - smoothstep(0.965, 1.0, d);' +
@@ -299,7 +300,7 @@
   var ptsB = buf(pts), seedB = buf(seeds);
 
   var U = {
-    uTime: 0, uHot: 0, uGroup: 0, uVoid: 0, uWeak: 0, uOrbY: 0.410,
+    uTime: 0, uHot: 0, uGroup: 0, uVoid: 0, uWeak: 0, uBand: 0, uOrbY: 0.410,
     res: [1, 1], mvp: null, model: null
   };
 
@@ -346,6 +347,7 @@
     U.uVoid += ((S.state === 'void' ? 1 : 0) - U.uVoid) * 0.08;
     U.uOrbY += ((S.orbY || 0.410) - U.uOrbY) * 0.10;
     U.uWeak += ((S.weak || 0) - U.uWeak) * 0.09;
+    U.uBand += ((S.band || 0) - U.uBand) * 0.12;
 
     var direct = !RT.half;
     var RW = direct ? cv.width : RT.half.w, RH = direct ? cv.height : RT.half.h;
@@ -371,7 +373,7 @@
     var mvp = mul(base, mul(scale(0.50), model));
 
     // النواة (screen-space plasma orb)
-    gl.useProgram(orbP); common(orbP); set2(orbP, 'uRes', RW, RH); setF(orbP, 'uOrbY', U.uOrbY);
+    gl.useProgram(orbP); common(orbP); set2(orbP, 'uRes', RW, RH); setF(orbP, 'uOrbY', U.uOrbY); setF(orbP, 'uBand', U.uBand);
     attr(orbP, 'aP', quadB, 2);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
