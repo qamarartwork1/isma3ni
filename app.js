@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'web-field', 'room-world', 'hint', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -818,6 +818,24 @@
       for (var q = 1; q < others.length; q++) edges.push([others[q - 1].id, others[q].id, 'ring']);
 
       var dead = r.members.size === 0;
+      // الحقل: هالة بتكبر مع عدد اللي على الخط، وموجة بتطلع من اللي بيتكلم
+      if (el.webField) {
+        el.webField.innerHTML = '';
+        var count = people.length;
+        var fx = 160, fy = mePos[1] - 44;
+        var aura = document.createElementNS(NS, 'circle');
+        aura.setAttribute('cx', fx); aura.setAttribute('cy', fy);
+        aura.setAttribute('r', 30 + Math.min(count, 6) * 11);
+        aura.setAttribute('class', 'web-aura' + (count >= 3 ? ' collective' : ''));
+        el.webField.appendChild(aura);
+        if (count >= 3) {
+          var aura2 = document.createElementNS(NS, 'circle');
+          aura2.setAttribute('cx', fx); aura2.setAttribute('cy', fy);
+          aura2.setAttribute('r', 52 + Math.min(count, 6) * 13);
+          aura2.setAttribute('class', 'web-aura collective far');
+          el.webField.appendChild(aura2);
+        }
+      }
       el.webEdges.innerHTML = '';
       el.webPulses.innerHTML = '';
       el.webNodes.innerHTML = '';
@@ -872,6 +890,24 @@
           c.appendChild(am);
           el.webPulses.appendChild(c);
         });
+        if (el.webField) {
+          var tp = pos[r.talker];
+          var burst = document.createElementNS(NS, 'circle');
+          burst.setAttribute('cx', tp[0]); burst.setAttribute('cy', tp[1]);
+          burst.setAttribute('class', 'web-burst');
+          var ar = document.createElementNS(NS, 'animate');
+          ar.setAttribute('attributeName', 'r');
+          ar.setAttribute('values', '6;36');
+          ar.setAttribute('dur', '1.5s');
+          ar.setAttribute('repeatCount', 'indefinite');
+          var ao = document.createElementNS(NS, 'animate');
+          ao.setAttribute('attributeName', 'opacity');
+          ao.setAttribute('values', '.55;0');
+          ao.setAttribute('dur', '1.5s');
+          ao.setAttribute('repeatCount', 'indefinite');
+          burst.appendChild(ar); burst.appendChild(ao);
+          el.webField.appendChild(burst);
+        }
       }
     }
     el.members.innerHTML = '';
@@ -885,6 +921,12 @@
       el.lineWrap.classList.toggle('is-empty', r.members.size === 0);
       el.lineWrap.classList.toggle('is-live', r.members.size > 0 && !r.talker);
       el.lineWrap.classList.toggle('is-talking', !!r.talker);
+      el.lineWrap.classList.toggle('is-collective', r.members.size + 1 >= 3);
+      if (el.roomWorld) {
+        el.roomWorld.classList.toggle('state-transmit', !!r.talker);
+        el.roomWorld.classList.toggle('state-collective', r.members.size + 1 >= 3 && !r.talker);
+        el.roomWorld.classList.toggle('state-void', !!(r.weak));
+      }
       el.lineWrap.classList.toggle('is-weak', !!(r.weak));
       if (el.lineCaption) {
         el.lineCaption.textContent = r.hostGone
@@ -969,7 +1011,79 @@
     return location.origin + location.pathname + '?r=' + code;
   }
 
+  function hint(text, ms) {
+    if (!el.hint) return;
+    el.hint.textContent = text;
+    el.hint.classList.add('show');
+    clearTimeout(hint._t);
+    hint._t = setTimeout(function () { el.hint.classList.remove('show'); }, ms || 6500);
+  }
+  function hintSeen(k) { try { return localStorage.getItem('hts-hint-' + k) === '1'; } catch (e) { return false; } }
+  function hintDone(k) { try { localStorage.setItem('hts-hint-' + k, '1'); } catch (e) {} }
+
   function bind() {
+    // مفيش أزرار ظاهرة: كل فعل بقى لمسة على العالم
+    [el.createBtn, el.joinBtn, el.backBtn, el.exitBtn, el.leaveBtn, el.shareBtn].forEach(function (b) {
+      if (b) b.classList.add('gone');
+    });
+    var origin = document.querySelector('.brand-mark');
+    if (origin) {
+      origin.style.cursor = 'pointer';
+      origin.setAttribute('role', 'button');
+      origin.setAttribute('aria-label', 'افتح روم');
+      origin.addEventListener('click', function () { createRoom(); });
+    }
+    var joinTimer = null;
+    el.codeInput.addEventListener('input', function () {
+      clearTimeout(joinTimer);
+      if (cleanCode(el.codeInput.value).length === 4) {
+        joinTimer = setTimeout(function () {
+          var home = document.getElementById('screen-home');
+          if (home && home.classList.contains('is-active')) joinRoom();
+        }, 380);
+      }
+    });
+    // اسحب بصباعك ترجع
+    var roomScreen = document.getElementById('screen-room');
+    if (roomScreen) {
+      var sx = 0, sy = 0, tracking = false;
+      roomScreen.addEventListener('pointerdown', function (e) {
+        if (e.target.closest && e.target.closest('#ptt')) return;
+        sx = e.clientX; sy = e.clientY; tracking = true;
+      });
+      roomScreen.addEventListener('pointerup', function (e) {
+        if (!tracking) return;
+        tracking = false;
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) backHome();
+      });
+    }
+    // دوس مطول على اسم الروم تمسحه
+    var wipeArmed = false, wipeT = null;
+    function armWipe() {
+      var r = active(); if (!r) return;
+      if (!wipeArmed) {
+        wipeArmed = true;
+        toast('دوس مطول تاني تمسح الروم', 3000);
+        clearTimeout(wipeT);
+        wipeT = setTimeout(function () { wipeArmed = false; }, 3500);
+        return;
+      }
+      clearTimeout(wipeT); wipeArmed = false;
+      leaveRoom(r.code);
+      toast('الروم اتمسح');
+    }
+    if (el.roomTitle) {
+      var lp = null;
+      el.roomTitle.addEventListener('pointerdown', function () { lp = setTimeout(armWipe, 700); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        el.roomTitle.addEventListener(ev, function () { clearTimeout(lp); });
+      });
+    }
+    setTimeout(function () {
+      if (!hintSeen('home')) hint('دوس على البلورة تفتح روم · الكود ٤ حروف ويدخلك لوحده', 7000);
+    }, 2400);
+
     el.createBtn.addEventListener('click', createRoom);
     el.joinBtn.addEventListener('click', joinRoom);
     el.codeInput.addEventListener('input', function () {
@@ -1027,7 +1141,11 @@
     el.vmBtn.addEventListener('click', toggleRec);
 
     var ptt = el.ptt;
-    ptt.addEventListener('pointerdown', function (e) { e.preventDefault(); requestTalk(); });
+    ptt.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      requestTalk();
+      if (!hintSeen('talk')) { hintDone('talk'); hint('سيب صباعك تخرج من الكلام · اسحب بصباعك تخرج من الروم', 5000); }
+    });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
       ptt.addEventListener(ev, function (e) { if (e) e.preventDefault(); releaseTalk(); });
     });
