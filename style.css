@@ -481,7 +481,7 @@ input::placeholder{color:rgba(150,180,195,.45)}
 
 /* تلميح أول مرة */
 .hint{
-  position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));bottom:auto;transform:translateX(-50%);
   z-index:60;pointer-events:none;margin:0;max-width:86vw;text-align:center;
   font-size:13px;font-weight:700;color:#c8fff0;line-height:1.6;
   text-shadow:0 0 18px rgba(43,255,176,.8),0 0 44px rgba(150,120,255,.5);
@@ -490,6 +490,40 @@ input::placeholder{color:rgba(150,180,195,.45)}
 .hint.show{opacity:1}
 
 /* ===== الكانفس: العالم الحي ورا كل حاجة ===== */
-#world-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#world3d{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 #app{position:relative;z-index:2}
 .world{display:none !important}
+
+/* ===== ترتيب جديد: العالم هو الشاشة، والتحكم على خط واحد ===== */
+#screen-home{justify-content:flex-end;gap:8px;padding-bottom:6px}
+#screen-home .brand{order:1;text-align:center;padding:0}
+#screen-home .brand h1{font-size:27px;letter-spacing:0}
+#screen-home .brand-sub{font-size:11.5px;margin-top:4px;opacity:.65}
+#screen-home .brand-mark{height:22px;margin-bottom:2px}
+#screen-home .brand-mark .brand-gem{width:17px;height:17px}
+
+#screen-home .card{
+  order:2;display:grid;grid-template-columns:1fr;gap:2px;align-items:end;
+}
+#screen-home .field{grid-column:1;grid-row:1}
+#screen-home .gate{grid-column:1;grid-row:2;display:flex;align-items:center;gap:10px}
+#screen-home .gate-sockets{flex:0 0 auto}
+#screen-home .join-row{flex:1}
+#screen-home .facts{display:none}
+#screen-home .or{display:none}
+#screen-home .msg{grid-column:1/-1;grid-row:2}
+#screen-home .join-row{gap:0}
+#screen-home .code-input{font-size:26px!important;letter-spacing:8px}
+#screen-home .field-label{font-size:10.5px}
+#screen-home input[type=text]{font-size:15px!important;padding:8px 2px!important}
+#screen-home .gate-sockets{margin-bottom:2px}
+#screen-home .rooms{order:3;max-height:24vh;overflow:auto;padding-top:2px}
+#screen-home .section-title{font-size:10.5px;opacity:.5}
+#screen-home .facts{order:4;font-size:11px;opacity:.75}
+
+#screen-room .room-head{justify-content:space-between;padding-top:2px}
+#screen-room .room-id{align-items:flex-end}
+#screen-room .room-title{font-size:10.5px;letter-spacing:1px;opacity:.55}
+#screen-room .code-value{font-size:24px;letter-spacing:6px}
+#screen-room .room-status{align-self:flex-end;font-size:11px;opacity:.7}
+#screen-room .line-wrap{margin-top:2px}
