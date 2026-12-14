@@ -18,14 +18,65 @@
 </head>
 <body>
 
+<div id="splash" aria-hidden="true">
+  <div class="splash-bg"></div>
+  <svg class="splash-knot" viewBox="0 0 240 240" aria-hidden="true">
+    <defs>
+      <linearGradient id="irid" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#b8f3ff"/>
+        <stop offset="28%" stop-color="#e9dcff"/>
+        <stop offset="52%" stop-color="#ffd7f2"/>
+        <stop offset="76%" stop-color="#a9ffe0"/>
+        <stop offset="100%" stop-color="#9ad9ff"/>
+      </linearGradient>
+      <filter id="kglow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5"/></filter>
+    </defs>
+    <g filter="url(#kglow)" opacity=".5" fill="none" stroke="url(#irid)" stroke-width="7">
+      <ellipse cx="120" cy="120" rx="78" ry="34"/>
+      <ellipse cx="120" cy="120" rx="70" ry="40" transform="rotate(30 120 120)"/>
+      <ellipse cx="120" cy="120" rx="82" ry="30" transform="rotate(60 120 120)"/>
+      <ellipse cx="120" cy="120" rx="66" ry="42" transform="rotate(90 120 120)"/>
+      <ellipse cx="120" cy="120" rx="76" ry="36" transform="rotate(120 120 120)"/>
+      <ellipse cx="120" cy="120" rx="72" ry="38" transform="rotate(150 120 120)"/>
+    </g>
+    <g fill="none" stroke="url(#irid)" stroke-width="1.8">
+      <ellipse cx="120" cy="120" rx="78" ry="34"/>
+      <ellipse cx="120" cy="120" rx="70" ry="40" transform="rotate(30 120 120)"/>
+      <ellipse cx="120" cy="120" rx="82" ry="30" transform="rotate(60 120 120)"/>
+      <ellipse cx="120" cy="120" rx="66" ry="42" transform="rotate(90 120 120)"/>
+      <ellipse cx="120" cy="120" rx="76" ry="36" transform="rotate(120 120 120)"/>
+      <ellipse cx="120" cy="120" rx="72" ry="38" transform="rotate(150 120 120)"/>
+    </g>
+  </svg>
+  <h1 class="splash-title">هل تسمعني؟</h1>
+  <svg class="splash-net" viewBox="0 0 320 120" aria-hidden="true">
+    <defs>
+      <linearGradient id="ng" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ffffff"/><stop offset="40%" stop-color="#d6efff"/>
+        <stop offset="70%" stop-color="#e9d9ff"/><stop offset="100%" stop-color="#b6ffe6"/>
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="rgba(190,225,255,.40)" stroke-width="1.2" stroke-linecap="round">
+      <path d="M40 74 L108 40 L176 66 L244 34 L282 70"/>
+      <path d="M40 74 L176 66 L282 70"/>
+      <path d="M108 40 L176 66 L244 34"/>
+    </g>
+    <g fill="url(#ng)">
+      <polygon class="gem-anim d3" points="40,64 50,74 40,84 30,74"/>
+      <polygon class="gem-anim" points="108,28 121,40 108,52 95,40"/>
+      <polygon class="gem-anim d1" points="176,52 190,66 176,80 162,66"/>
+      <polygon class="gem-anim d2" points="244,23 255,34 244,45 233,34"/>
+      <polygon class="gem-anim d3" points="282,61 291,70 282,79 273,70"/>
+    </g>
+  </svg>
+</div>
+
 <main id="app">
 
   <!-- ================= الشاشة الأولى ================= -->
   <section id="screen-home" class="screen is-active">
     <header class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <span></span><span></span><span></span><span></span><span></span>
-      </div>
+      <div class="brand-mark" aria-hidden="true"><span class="brand-gem"></span></div>
       <h1>هل تسمعني</h1>
       <p class="brand-sub">٤ حروف. غرفة. والكلام بالدور.</p>
     </header>
