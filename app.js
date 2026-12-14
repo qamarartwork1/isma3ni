@@ -1,24 +1,23 @@
+/* © 2026 أحمد قمر — كل الحقوق محفوظة. ممنوع النسخ أو التعديل أو إعادة التوزيع من غير إذن مكتوب. الترخيص التجاري: qamarartwork@gmail.com */
 'use strict';
-/* «هل تسمعني» — خط صوت push-to-talk بين تليفونات، WebRTC mesh مباشر.
-   السيجنالنج: سيرفر PeerJS العام المجاني. الصوت: بين التليفونات نفسها. */
+/* «هل تسمعني» — خط صوت push-to-talk بين تليفونات.
+   الصوت: WebRTC مباشر بين التليفونات. السيجنالنج: PeerJS العام المجاني.
+   التليفون ممكن يكون في أكتر من غرفة، كل غرفة بكود، والكلام في الغرفة المفتوحة بس. */
 (function () {
 
-  // ---------- إعدادات ----------
-  var ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // من غير 0/O/1/I
+  var ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   var ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-  // Opus مضبوط للصوت البشري: FEC للمقاومة، DTX عشان السكوت مجاني، مونو، سقف بيتة منخفض
   var OPUS = 'maxaveragebitrate=24000;usedtx=1;useinbandfec=1;stereo=0;sprop-stereo=0;ptime=20;minptime=10';
   var MAX_BITRATE = 24000;
-  var TALK_LEVEL = 0.012;      // عتبة الصوت اللي تعتبر الشخص بيتكلم
-  var STATS_EVERY = 1000;      // قراءة إحصائيات محلية (مش نت)
+  var TALK_LEVEL = 0.012;
+  var STATS_EVERY = 1000;
+  var ROOMS_KEY = 'hts_rooms_v1';
 
-  // ---------- حالة ----------
   var S = {
-    mode: 'home', role: null, code: '', myId: '', myName: '',
-    peer: null, hostConn: null, hostRetry: 0, hostTimer: null,
-    localStream: null, micOn: false, talker: null, talkHintAt: 0,
-    members: new Map(), statsTimer: null, lastBytes: null, budgetMBh: 0,
-    leaving: false, wakeLock: null, deferredInstall: null
+    mode: 'home', myName: '', localStream: null,
+    rooms: new Map(), active: null,
+    wakeLock: null, deferredInstall: null, notifyOn: false,
+    keepAlive: null, audioCtx: null, lastBeep: 0, leaving: false
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -28,13 +27,14 @@
     ['screen-home', 'screen-room', 'name-input', 'create-btn', 'join-btn', 'code-input',
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
-     'quality', 'budget', 'toast'].forEach(function (k) { el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k); });
+     'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title'].forEach(function (k) {
+      el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
+    });
   }
 
-  // ---------- أدوات ----------
   function randCode(n) {
-    var out = '';
-    var buf = new Uint8Array(n);
+    var out = '', buf = new Uint8Array(n);
     (window.crypto || window.msCrypto).getRandomValues(buf);
     for (var i = 0; i < n; i++) out += ALPHABET[buf[i] % ALPHABET.length];
     return out;
@@ -43,41 +43,31 @@
     return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[01OI]/g, '').slice(0, 4);
   }
   function toast(msg, ms) {
-    el.toast.textContent = msg;
-    el.toast.hidden = false;
+    el.toast.textContent = msg; el.toast.hidden = false;
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.toast.hidden = true; }, ms || 2600);
   }
   function status(msg) { el.roomStatus.textContent = msg; }
-  function fmtMB(b) { return (b / 1048576).toFixed(2); }
   function nowMs() { return Date.now(); }
+  function active() { return S.active ? S.rooms.get(S.active) : null; }
+  function dirId(code) { return 'hts' + code + 'h'; }
 
   // ---------- المايك ----------
   function getMic() {
     if (S.localStream) return Promise.resolve(S.localStream);
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return Promise.reject(new Error('browser'));
-    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('browser'));
     return navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-        channelCount: 1, sampleRate: 48000, latency: 0.01
-      },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, latency: 0.01 },
       video: false
     }).then(function (stream) {
       S.localStream = stream;
-      stream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+      stream.getAudioTracks().forEach(function (t) { t.enabled = true; });
       return stream;
     });
   }
-  function setMic(on) {
-    S.micOn = !!on;
-    if (S.localStream) S.localStream.getAudioTracks().forEach(function (t) { t.enabled = !!on; });
-    el.ptt.classList.toggle('is-talking', !!on);
-    el.pttLabel.textContent = on ? 'بتتكلم…' : 'دوس واتكلم';
-  }
+  function micTrack() { return S.localStream ? S.localStream.getAudioTracks()[0] : null; }
 
-  // ---------- Opus tuning ----------
+  // ---------- Opus ----------
   function tuneOpus(sdp) {
     try {
       var m = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(sdp);
@@ -102,363 +92,101 @@
     } catch (e) {}
   }
 
-  // ---------- PeerJS ----------
-  function startPeer(id) {
-    destroyPeer();
-    S.peer = new Peer(id, { config: { iceServers: ICE }, debug: 1 });
-    S.peer.on('open', onPeerOpen);
-    S.peer.on('error', onPeerError);
-    S.peer.on('disconnected', onPeerDisconnected);
-    S.peer.on('call', onIncomingCall);
-    if (S.role === 'host') {
-      S.peer.on('connection', function (c) { setupConn(c, true); });
+  // ---------- أصوات (محلية، صفر نت) ----------
+  function audioCtx() {
+    if (!S.audioCtx) {
+      var C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      S.audioCtx = new C();
     }
+    if (S.audioCtx.state === 'suspended') S.audioCtx.resume().catch(function () {});
+    return S.audioCtx;
   }
-  function destroyPeer() {
-    if (S.peer) { try { S.peer.destroy(); } catch (e) {} S.peer = null; }
+  function beep(freq, dur, gain) {
+    try {
+      var ctx = audioCtx(); if (!ctx) return;
+      var t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain || 0.12, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.09));
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + (dur || 0.09) + 0.02);
+    } catch (e) {}
   }
-  function onPeerOpen() {
-    if (S.role === 'host') {
-      status('الغرفة جاهزة — ابعت الكود لأصحابك');
-      broadcastRoster();
-    } else {
-      status('بندخل الغرفة…');
-      connectToHost();
-    }
+  function beepIncoming() { if (nowMs() - S.lastBeep < 700) return; S.lastBeep = nowMs(); beep(880, 0.09, 0.10); setTimeout(function () { beep(1180, 0.07, 0.07); }, 90); }
+  function beepFree() { beep(660, 0.07, 0.06); }
+  function beepBusy() { beep(240, 0.12, 0.09); }
+
+  // ---------- إشعارات ----------
+  function askNotify() {
+    if (!('Notification' in window)) { toast('المتصفح ده مش بيعرف ينبّه'); return; }
+    Notification.requestPermission().then(function (p) {
+      S.notifyOn = p === 'granted';
+      el.notifyBtn.textContent = S.notifyOn ? 'هنبّهك ✓' : 'نبّهني لما حد يتكلم';
+      toast(S.notifyOn ? 'هنبهك لما حد يتكلم' : 'مفيش إشعارات من غير إذن');
+    }).catch(function () {});
   }
-  function onPeerDisconnected() {
-    if (S.leaving || !S.peer) return;
-    setTimeout(function () {
-      if (S.leaving || !S.peer) return;
-      try { if (S.peer.disconnected && !S.peer.destroyed) S.peer.reconnect(); } catch (e) {}
-    }, 1200);
-  }
-  function onPeerError(err) {
-    var t = err && err.type;
-    if (t === 'peer-unavailable') {
-      if (S.role === 'guest') { status('مفيش غرفة بالكود ده. اتأكد من الكود تاني.'); scheduleHostRetry(); }
-    } else if (t === 'unavailable-id') {
-      if (S.role === 'host') { S.code = randCode(4); S.myId = 'hts' + S.code + 'h'; el.codeValue.textContent = S.code; startPeer(S.myId); }
-      else { S.myId = 'hts' + S.code + randCode(5); startPeer(S.myId); }
-    } else if (t === 'network' || t === 'server-error') {
-      status('الشبكة وحشة… بنحاول تاني');
-      onPeerDisconnected();
-    } else if (t === 'browser-incompatible') {
-      status('المتصفح ده مش بيدعم المكالمات.');
-    }
+  function notify(title, body, tag) {
+    if (document.visibilityState === 'visible') return;
+    try { if (navigator.vibrate) navigator.vibrate([90, 60, 90]); } catch (e) {}
+    if (!S.notifyOn || !('Notification' in window) || Notification.permission !== 'granted') return;
+    var opts = { body: body, tag: tag || 'hts', renotify: true, dir: 'rtl', lang: 'ar' };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.showNotification) reg.showNotification(title, opts);
+          else new Notification(title, opts);
+        }).catch(function () { try { new Notification(title, opts); } catch (e) {} });
+      } else new Notification(title, opts);
+    } catch (e) {}
   }
 
-  // ---------- الاتصال بالسيرفر الداخلي (الدليل) ----------
-  function connectToHost() {
-    if (S.leaving || !S.peer || S.peer.destroyed) return;
-    if (S.hostConn && S.hostConn.open) return;
-    var c = S.peer.connect('hts' + S.code + 'h', { reliable: true, metadata: { name: S.myName } });
-    setupConn(c, false);
+  // ---------- يفضل شغال والشاشة مقفولة ----------
+  function keepAliveSrc() {
+    try {
+      var ctx = audioCtx(); if (!ctx) return null;
+      var sr = ctx.sampleRate, n = Math.floor(sr * 2);
+      var ab = new ArrayBuffer(44 + n * 2), view = new DataView(ab);
+      function str(o, s) { for (var i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); }
+      str(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, sr, true); view.setUint32(28, sr * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      str(36, 'data'); view.setUint32(40, n * 2, true);
+      for (var j = 0; j < n; j++) view.setInt16(44 + j * 2, Math.round((Math.random() * 2 - 1) * 20), true);
+      return URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+    } catch (e) { return null; }
   }
-  function scheduleHostRetry() {
-    if (S.role !== 'guest' || S.leaving) return;
-    clearTimeout(S.hostTimer);
-    var d = Math.min(15000, 800 * Math.pow(2, Math.min(S.hostRetry++, 4)));
-    S.hostTimer = setTimeout(function () { if (!S.hostConn || !S.hostConn.open) connectToHost(); }, d);
-  }
-
-  function setupConn(conn, isHostSide) {
-    conn.on('open', function () {
-      if (isHostSide) return;            // الضيف هو اللي يعرّف نفسه
-      S.hostConn = conn; S.hostRetry = 0;
-      try { conn.send({ t: 'hi', name: S.myName }); } catch (e) {}
-    });
-    conn.on('data', function (d) { onData(d, conn, isHostSide); });
-    conn.on('close', function () {
-      if (isHostSide) {
-        if (S.members.has(conn.peer)) { S.members.delete(conn.peer); broadcastRoster(); renderMembers(); }
-      } else if (conn === S.hostConn) {
-        S.hostConn = null;
-        if (S.mode === 'room') { status('الاتصال بالسيرفر اتقطع… بندوّر عليه'); scheduleHostRetry(); }
-      }
-    });
-    conn.on('error', function () {});
-  }
-
-  function onData(d, conn, isHostSide) {
-    if (!d || !d.t) return;
-    if (d.t === 'hi' && isHostSide) {
-      var nm = addMember(conn.peer, d.name || 'تليفون');
-      nm.conn = conn;
-      broadcastRoster();
-    } else if (d.t === 'roster' && !isHostSide) {
-      reconcile(d.members || []);
-    } else if (d.t === 'talk') {
-      onRemoteTalk(d.id || conn.peer, !!d.on);
-      if (isHostSide) relayTalk(d.id || conn.peer, !!d.on, conn);
-    } else if (d.t === 'bye' && isHostSide) {
-      S.members.delete(d.id || conn.peer); broadcastRoster(); renderMembers();
-    }
-  }
-
-  function addMember(id, name) {
-    var m = S.members.get(id);
-    if (!m) { m = { id: id, name: name, call: null, calling: false, el: null, level: 0, timer: null }; S.members.set(id, m); }
-    if (name) m.name = name;
-    renderMembers();
-    return m;
-  }
-
-  function roster() {
-    var list = [{ id: S.myId, name: S.myName }];
-    S.members.forEach(function (m) { list.push({ id: m.id, name: m.name }); });
-    return list;
-  }
-  function broadcastRoster() {
-    if (S.role !== 'host') return;
-    var list = roster();
-    S.members.forEach(function (m) {
-      if (m.conn && m.conn.open) { try { m.conn.send({ t: 'roster', members: list }); } catch (e) {} }
-    });
-    reconcile(list);
-  }
-  function relayTalk(id, on, fromConn) {
-    if (S.role !== 'host') return;
-    S.members.forEach(function (m) {
-      if (m.conn && m.conn.open && m.conn !== fromConn) { try { m.conn.send({ t: 'talk', id: id, on: on }); } catch (e) {} }
-    });
-  }
-
-  // ---------- شبكة الصوت (mesh) ----------
-  function reconcile(list) {
-    var seen = {};
-    list.forEach(function (item) {
-      if (item.id === S.myId) return;
-      seen[item.id] = 1;
-      var m = addMember(item.id, item.name);
-      var pc = m.call && m.call.peerConnection;
-      var broken = !m.call || (pc && (pc.connectionState === 'failed' || pc.connectionState === 'closed'));
-      if (broken && !m.calling) {
-        if (S.myId < item.id) { m.calling = true; makeCall(item.id); }
-        else {
-          clearTimeout(m.timer);
-          m.timer = setTimeout(function () { if (S.members.has(item.id) && !S.members.get(item.id).call) makeCall(item.id); }, 7000);
-        }
-      }
-    });
-    Array.from(S.members.keys()).forEach(function (id) { if (!seen[id]) dropMember(id); });
-    renderMembers();
-  }
-
-  function makeCall(id) {
-    var m = S.members.get(id); if (!m || !S.peer || S.peer.destroyed) return;
-    var call;
-    try { call = S.peer.call(id, S.localStream, { metadata: { name: S.myName }, sdpTransform: tuneOpus }); }
-    catch (e) { m.calling = false; return; }
-    if (!call) { m.calling = false; return; }
-    wireCall(call, id);
-  }
-
-  function wireCall(call, id) {
-    var m = addMember(id);
-    m.call = call; m.calling = false;
-    call.on('stream', function (stream) {
-      attachAudio(id, stream);
-      tuneSender(call);
-      setTimeout(function () { tuneSender(call); }, 1500);
-    });
-    call.on('close', function () { onCallClosed(id); });
-    call.on('error', function () { onCallClosed(id); });
-    if (call.peerConnection) {
-      call.peerConnection.addEventListener('connectionstatechange', function () {
-        if (call.peerConnection.connectionState === 'failed') onCallClosed(id);
-      });
-    }
-  }
-
-  function onIncomingCall(call) {
-    var m = addMember(call.peer, (call.metadata && call.metadata.name) || 'تليفون');
-    try { call.answer(S.localStream, { sdpTransform: tuneOpus }); } catch (e) {}
-    wireCall(call, call.peer);
-    m = S.members.get(call.peer);
-    if (m) m.call = call;
-  }
-
-  function onCallClosed(id) {
-    var m = S.members.get(id); if (!m) return;
-    m.call = null; m.calling = false;
-    if (m.el) { try { m.el.srcObject = null; } catch (e) {} }
-    if (S.members.has(id) && !S.leaving) {
-      clearTimeout(m.timer);
-      m.timer = setTimeout(function () { if (S.members.has(id) && !S.members.get(id).call) { S.members.get(id).calling = true; makeCall(id); } }, 1500);
-    }
-    renderMembers();
-  }
-
-  function dropMember(id) {
-    var m = S.members.get(id); if (!m) return;
-    clearTimeout(m.timer);
-    if (m.call) { try { m.call.close(); } catch (e) {} }
-    if (m.el) { try { m.el.srcObject = null; m.el.remove(); } catch (e) {} }
-    S.members.delete(id);
-    if (S.talker === id) S.talker = null;
-  }
-
-  function attachAudio(id, stream) {
-    var m = S.members.get(id); if (!m) return;
-    if (!m.el) {
+  function startKeepAlive() {
+    if (S.keepAlive) return;
+    var src = keepAliveSrc(); if (!src) return;
+    try {
       var a = document.createElement('audio');
-      a.autoplay = true; a.playsInline = true; a.setAttribute('playsinline', '');
+      a.loop = true; a.src = src; a.preload = 'auto'; a.setAttribute('playsinline', '');
       a.style.display = 'none';
       document.body.appendChild(a);
-      m.el = a;
-    }
-    m.el.srcObject = stream;
-    var p = m.el.play();
-    if (p && p.catch) p.catch(function () {});
+      S.keepAlive = a;
+      a.play().catch(function () {});
+    } catch (e) {}
   }
-
-  // ---------- الكلام (push-to-talk) ----------
-  function requestTalk() {
-    if (S.mode !== 'room' || !S.localStream) return;
-    if (S.talker && S.talker !== S.myId) return;   // حد تاني بيتكلم، مايكك مقفول
-    S.talker = S.myId; S.talkHintAt = nowMs();
-    setMic(true);
-    sendTalk(true);
-    render();
+  function stopKeepAlive() {
+    if (!S.keepAlive) return;
+    try { S.keepAlive.pause(); S.keepAlive.remove(); } catch (e) {}
+    S.keepAlive = null;
+    try { if (navigator.mediaSession) navigator.mediaSession.metadata = null; } catch (e) {}
   }
-  function releaseTalk() {
-    if (S.talker !== S.myId) return;
-    S.talker = null; setMic(false); sendTalk(false); render();
+  function setupMediaSession(r) {
+    try {
+      if (!('mediaSession' in navigator)) return;
+      if (window.MediaMetadata) navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: 'هل تسمعني', artist: 'غرفة ' + r.code, album: 'دوس تتكلم'
+      });
+      navigator.mediaSession.setActionHandler('play', function () { requestTalk(); });
+      navigator.mediaSession.setActionHandler('pause', function () { releaseTalk(); });
+      navigator.mediaSession.setActionHandler('stop', function () { releaseTalk(); });
+      navigator.mediaSession.playbackState = 'playing';
+    } catch (e) {}
   }
-  function sendTalk(on) {
-    var msg = { t: 'talk', id: S.myId, on: on };
-    if (S.role === 'host') relayTalk(S.myId, on, null);
-    else if (S.hostConn && S.hostConn.open) { try { S.hostConn.send(msg); } catch (e) {} }
-  }
-  function onRemoteTalk(id, on) {
-    if (on) {
-      if (S.talker === S.myId) {           // أنا بتكلم: اللي الـ id بتاعه أصغر يكسب
-        if (id < S.myId) { S.talker = id; setMic(false); render(); }
-        return;
-      }
-      S.talker = id; S.talkHintAt = nowMs();
-      setMic(false);
-      render();
-    } else if (S.talker === id) {
-      S.talker = null; render();
-    }
-  }
-
-  // ---------- الإحصائيات والجودة ----------
-  function pollStats() {
-    var sent = 0, recv = 0, rtts = [], lost = 0, got = 0, levels = {};
-    var jobs = [];
-    S.members.forEach(function (m) {
-      var pc = m.call && m.call.peerConnection;
-      if (!pc) { m.level = 0; return; }
-      jobs.push(pc.getStats().then(function (report) {
-        var level = 0;
-        report.forEach(function (r) {
-          if (r.type === 'outbound-rtp' && r.kind === 'audio') sent += (r.bytesSent || 0);
-          if (r.type === 'inbound-rtp' && r.kind === 'audio') {
-            recv += (r.bytesReceived || 0);
-            lost += (r.packetsLost || 0); got += (r.packetsReceived || 0);
-            if (typeof r.audioLevel === 'number') level = Math.max(level, r.audioLevel);
-            if (typeof r.jitter === 'number') rtts.push(r.jitter * 1000);
-          }
-          if (r.type === 'candidate-pair' && r.state === 'succeeded' && typeof r.currentRoundTripTime === 'number') {
-            rtts.push(r.currentRoundTripTime * 1000);
-          }
-        });
-        m.level = level;
-        levels[m.id] = level;
-      }).catch(function () {}));
-    });
-    Promise.all(jobs).then(function () {
-      // ميزانية النت
-      var total = sent + recv;
-      if (S.lastBytes) {
-        var dt = STATS_EVERY / 3600000;
-        var rate = (total - S.lastBytes.total) / dt;       // بايت في الساعة
-        S.budgetMBh = rate / 1048576;
-        el.budget.textContent = '≈ ' + S.budgetMBh.toFixed(1) + ' ميجا/ساعة';
-      }
-      S.lastBytes = { total: total };
-      // التأخير
-      if (rtts.length) {
-        var avg = rtts.reduce(function (a, b) { return a + b; }, 0) / rtts.length;
-        var lossPct = (lost + got) > 0 ? (lost / (lost + got)) * 100 : 0;
-        var ms = Math.round(avg);
-        el.quality.textContent = 'تأخير ' + (ms < 10 ? '<10' : ms) + ' ملى' + (lossPct > 1 ? ' • فقد ' + lossPct.toFixed(0) + '%' : ' • تمام');
-      }
-      // شبكة أمان: نكتشف المتكلم من الصوت نفسه لو الرسالة ضاعت
-      if (!S.talker) {
-        var loudest = null, best = TALK_LEVEL;
-        Object.keys(levels).forEach(function (id) { if (levels[id] > best) { best = levels[id]; loudest = id; } });
-        if (loudest) { S.talker = loudest; S.talkHintAt = nowMs(); setMic(false); render(); }
-      } else if (S.talker !== S.myId && (nowMs() - S.talkHintAt > 2000)) {
-        if ((levels[S.talker] || 0) < TALK_LEVEL * 0.5) { S.talker = null; render(); }
-      }
-    });
-  }
-  function startStats() {
-    stopStats();
-    S.statsTimer = setInterval(pollStats, STATS_EVERY);
-    pollStats();
-  }
-  function stopStats() { if (S.statsTimer) { clearInterval(S.statsTimer); S.statsTimer = null; } }
-
-  // ---------- الواجهة ----------
-  function render() {
-    renderMembers();
-    var otherTalking = S.talker && S.talker !== S.myId;
-    el.ptt.classList.toggle('is-locked', !!otherTalking);
-    el.pttLabel.textContent = otherTalking ? 'استنى دورك' : (S.micOn ? 'بتتكلم…' : 'دوس واتكلم');
-    if (otherTalking) {
-      el.talkerLine.hidden = false;
-      el.talkerName.textContent = memberName(S.talker);
-    } else {
-      el.talkerLine.hidden = true;
-    }
-    var n = S.members.size + 1;
-    if (S.mode === 'room') status(S.members.size === 0 ? (S.role === 'host' ? 'مستني حد يدخل بالكود' : 'لوحدك في الغرفة لحد دلوقتي') : 'متصلين ' + n + ' في الغرفة');
-  }
-
-  function memberName(id) {
-    if (id === S.myId) return S.myName;
-    var m = S.members.get(id);
-    return m ? m.name : 'حد';
-  }
-
-  function renderMembers() {
-    if (!el.members) return;
-    var frag = document.createDocumentFragment();
-    var all = [{ id: S.myId, name: S.myName, me: true }];
-    S.members.forEach(function (m) { all.push({ id: m.id, name: m.name, me: false, conn: m.call && m.call.open, level: m.level }); });
-    all.forEach(function (p) {
-      var li = document.createElement('li');
-      li.className = (p.me ? 'me ' : '') + (S.talker === p.id ? 'talking ' : '') + (p.me || p.conn ? 'on' : 'dead');
-      var d = document.createElement('span'); d.className = 'dot';
-      var s = document.createElement('span'); s.textContent = p.name + (p.me ? ' (انت)' : '');
-      li.appendChild(d); li.appendChild(s);
-      frag.appendChild(li);
-    });
-    el.members.innerHTML = '';
-    el.members.appendChild(frag);
-  }
-
-  function openRoomScreen() {
-    S.mode = 'room';
-    el.screenHome.classList.remove('is-active');
-    el.screenRoom.classList.add('is-active');
-    el.codeValue.textContent = S.code;
-    el.ptt.disabled = false;
-    render();
-    requestWakeLock();
-  }
-  function backHome() {
-    S.mode = 'home';
-    el.screenRoom.classList.remove('is-active');
-    el.screenHome.classList.add('is-active');
-  }
-
-  // ---------- الشاشة تفضل صاحية ----------
   function requestWakeLock() {
     try {
       if ('wakeLock' in navigator && !S.wakeLock) {
@@ -469,84 +197,642 @@
       }
     } catch (e) {}
   }
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') {
-      requestWakeLock();
-      if (S.mode === 'room') {
-        S.members.forEach(function (m) { if (m.el && m.el.paused) m.el.play().catch(function () {}); });
-        if (S.role === 'guest' && (!S.hostConn || !S.hostConn.open)) connectToHost();
-      }
-    }
-  });
 
-  // ---------- الدخول والخروج ----------
+  // ---------- غرفة ----------
+  function newRoom(code, name) {
+    return {
+      code: code, name: name || '', myId: 'htsm' + randCode(8),
+      role: 'guest', peer: null, isDir: false, hostConn: null, hostRetry: 0, hostTimer: null, connectTimer: null,
+      members: new Map(), talker: null, talkHintAt: 0, rec: null, recChunks: [], recStart: 0,
+      vmQueue: [], vmIn: {}, vmPlaying: null, unread: 0,
+      statsTimer: null, lastBytes: null, budget: 0, level: 0
+    };
+  }
+
+  function enterRoom(code, name, asHost) {
+    code = cleanCode(code);
+    if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف — راجعه تاني.'; return; }
+    var existing = S.rooms.get(code);
+    if (!existing) {
+      var r = newRoom(code, name);
+      r.role = asHost ? 'host' : 'guest';
+      r.myId = asHost ? ('hts' + code + 'h') : ('hts' + code + randCode(5));
+      S.rooms.set(code, r);
+      saveRooms();
+      startRoomPeer(r);
+      startStats(r);
+    } else if (!existing.peer) {          // غرفة محفوظة من مرة فاتت: نوصّلها دلوقتي
+      existing.role = asHost ? 'host' : 'guest';
+      existing.myId = asHost ? ('hts' + code + 'h') : ('hts' + code + randCode(5));
+      startRoomPeer(existing);
+      startStats(existing);
+    }
+    S.active = code;
+    openRoomScreen();
+  }
+
+  function leaveRoom(code) {
+    var r = S.rooms.get(code); if (!r) return;
+    try { if (r.hostConn && r.hostConn.open) r.hostConn.send({ t: 'bye', id: r.myId }); } catch (e) {}
+    r.members.forEach(function (m, id) { dropMember(r, id); });
+    clearTimeout(r.hostTimer);
+    clearTimeout(r.connectTimer);
+    stopStats(r);
+    destroyPeer(r);
+    S.rooms.delete(code);
+    saveRooms();
+    if (S.active === code) {
+      S.active = null;
+      var next = Array.from(S.rooms.keys())[0];
+      if (next) { S.active = next; openRoomScreen(); }
+      else { backHome(); }
+    }
+    renderHome();
+  }
+
+  function switchRoom(code) {
+    if (!S.rooms.has(code)) return;
+    S.active = code;
+    var r = S.rooms.get(code);
+    r.unread = 0;
+    openRoomScreen();
+  }
+
+  function saveRooms() {
+    try {
+      var list = [];
+      S.rooms.forEach(function (r) { list.push({ code: r.code, name: r.name }); });
+      localStorage.setItem(ROOMS_KEY, JSON.stringify(list));
+    } catch (e) {}
+  }
+  function loadRooms() {
+    try {
+      var list = JSON.parse(localStorage.getItem(ROOMS_KEY) || '[]');
+      list.forEach(function (item) {
+        if (!item || !item.code) return;
+        var r = newRoom(cleanCode(item.code), item.name);
+        if (r.code.length !== 4) return;
+        S.rooms.set(r.code, r);
+      });
+    } catch (e) {}
+  }
+
+  // ---------- بيّر الغرفة ----------
+  function startRoomPeer(r) {
+    destroyPeer(r);
+    r.peer = new Peer(r.myId, { config: { iceServers: ICE }, debug: 1 });
+    r.peer.on('open', function () {
+      if (r.role === 'host') { r.isDir = true; broadcastRoster(r); render(); }
+      else { connectToHost(r); }
+    });
+    r.peer.on('call', function (call) { onIncomingCall(r, call); });
+    r.peer.on('connection', function (c) { setupConn(r, c, true); });
+    r.peer.on('error', function (err) { onPeerError(r, err); });
+    r.peer.on('disconnected', function () {
+      if (S.leaving || !S.rooms.has(r.code)) return;
+      setTimeout(function () {
+        try { if (r.peer && r.peer.disconnected && !r.peer.destroyed) r.peer.reconnect(); } catch (e) {}
+      }, 1200);
+    });
+  }
+  function destroyPeer(r) { if (r.peer) { try { r.peer.destroy(); } catch (e) {} } r.peer = null; }
+
+  function onPeerError(r, err) {
+    var t = err && err.type;
+    if (t === 'peer-unavailable') {
+      if (r.role === 'guest') {
+        status('مفيش غرفة بالكود ده — راجعه');
+        scheduleHostRetry(r);
+      }
+    } else if (t === 'unavailable-id') {
+      if (r.role === 'host') {          // الكود اتحجز في نفس اللحظة: كود تاني
+        var old = r.code;
+        var fresh = randCode(4);
+        S.rooms.delete(old);
+        r.code = fresh; r.myId = 'hts' + fresh + 'h';
+        S.rooms.set(fresh, r);
+        if (S.active === old) S.active = fresh;
+        saveRooms(); render(); toast('الكود اتغيّر لـ ' + fresh, 4000);
+        startRoomPeer(r);
+      } else {
+        r.myId = 'hts' + r.code + randCode(5);
+        startRoomPeer(r);
+      }
+    } else if (t === 'network' || t === 'server-error') {
+      status('النت بيروح وييجي — بنحاول نرجع');
+    } else if (t === 'browser-incompatible') {
+      status('المتصفح ده مش بيعرف يعمل مكالمات');
+    }
+  }
+
+  function connectToHost(r) {
+    if (S.leaving || !r.peer || r.peer.destroyed || r.role === 'host') return;
+    if (r.hostConn && r.hostConn.open) return;
+    if (!r.peer.open) {
+      clearTimeout(r.connectTimer);
+      r.connectTimer = setTimeout(function () { connectToHost(r); }, 400);
+      return;
+    }
+    var c;
+    try { c = r.peer.connect('hts' + r.code + 'h', { reliable: true, metadata: { name: S.myName } }); } catch (e) { return; }
+    setupConn(r, c, false);
+  }
+  function scheduleHostRetry(r) {
+    if (S.leaving || r.role === 'host') return;
+    clearTimeout(r.hostTimer);
+    var d = Math.min(12000, 800 * Math.pow(2, Math.min(r.hostRetry++, 4)));
+    r.hostTimer = setTimeout(function () {
+      if (S.leaving || !S.rooms.has(r.code)) return;
+      if (!r.hostConn || !r.hostConn.open) connectToHost(r);
+    }, d);
+  }
+
+  function setupConn(r, conn, isHostSide) {
+    conn.on('open', function () {
+      if (isHostSide) return;
+      r.hostConn = conn; r.hostRetry = 0;
+      try { conn.send({ t: 'hi', name: S.myName }); } catch (e) {}
+      render();
+    });
+    conn.on('data', function (d) { onData(r, d, conn, isHostSide); });
+    conn.on('close', function () {
+      if (isHostSide) {
+        if (r.members.has(conn.peer)) { r.members.delete(conn.peer); broadcastRoster(r); render(); }
+      } else if (conn === r.hostConn) {
+        r.hostConn = null;
+        if (S.rooms.has(r.code) && !S.leaving) scheduleHostRetry(r);
+      }
+    });
+    conn.on('error', function () {});
+  }
+
+  function onData(r, d, conn, isHostSide) {
+    if (!d || !d.t) return;
+    if (d.t === 'hi' && isHostSide) {
+      var m = addMember(r, conn.peer, d.name || 'تليفون');
+      m.conn = conn;
+      broadcastRoster(r);
+    } else if (d.t === 'roster' && !isHostSide) {
+      reconcile(r, d.members || []);
+    } else if (d.t === 'talk') {
+      onRemoteTalk(r, d.id || conn.peer, !!d.on);
+      if (isHostSide) relayTalk(r, d.id || conn.peer, !!d.on, conn);
+    } else if (d.t === 'vmp') {
+      onVmPart(r, d, isHostSide ? conn : null);
+    } else if (d.t === 'bye' && isHostSide) {
+      r.members.delete(d.id || conn.peer); broadcastRoster(r); render();
+    }
+  }
+
+  function addMember(r, id, name) {
+    var m = r.members.get(id);
+    if (!m) { m = { id: id, name: name, call: null, calling: false, el: null, sender: null, level: 0, timer: null }; r.members.set(id, m); }
+    if (name) m.name = name;
+    render();
+    return m;
+  }
+  function roster(r) {
+    var list = [{ id: r.myId, name: S.myName }];
+    r.members.forEach(function (m) { list.push({ id: m.id, name: m.name }); });
+    return list;
+  }
+  function broadcastRoster(r) {
+    if (!r.isDir) return;
+    var list = roster(r);
+    r.members.forEach(function (m) {
+      if (m.conn && m.conn.open) { try { m.conn.send({ t: 'roster', members: list }); } catch (e) {} }
+    });
+    reconcile(r, list);
+  }
+  function relayTalk(r, id, on, fromConn) {
+    if (!r.isDir) return;
+    r.members.forEach(function (m) {
+      if (m.conn && m.conn.open && m.conn !== fromConn) { try { m.conn.send({ t: 'talk', id: id, on: on }); } catch (e) {} }
+    });
+  }
+
+  // ---------- شبكة الصوت ----------
+  function reconcile(r, list) {
+    var seen = {};
+    list.forEach(function (item) {
+      if (item.id === r.myId) return;
+      seen[item.id] = 1;
+      var m = addMember(r, item.id, item.name);
+      var pc = m.call && m.call.peerConnection;
+      var broken = !m.call || (pc && (pc.connectionState === 'failed' || pc.connectionState === 'closed'));
+      if (broken && !m.calling) {
+        if (r.myId < item.id) { m.calling = true; makeCall(r, item.id); }
+        else {
+          clearTimeout(m.timer);
+          m.timer = setTimeout(function () { if (r.members.has(item.id) && !r.members.get(item.id).call) makeCall(r, item.id); }, 7000);
+        }
+      }
+    });
+    Array.from(r.members.keys()).forEach(function (id) { if (!seen[id]) dropMember(r, id); });
+    render();
+    if (r.vmQueue.length && r.members.size) flushVm(r);
+  }
+
+  function makeCall(r, id) {
+    var m = r.members.get(id); if (!m || !r.peer || r.peer.destroyed) return;
+    var call;
+    try { call = r.peer.call(id, S.localStream, { metadata: { name: S.myName }, sdpTransform: tuneOpus }); }
+    catch (e) { m.calling = false; return; }
+    if (!call) { m.calling = false; return; }
+    wireCall(r, call, id);
+  }
+  function wireCall(r, call, id) {
+    var m = addMember(r, id);
+    m.call = call; m.calling = false;
+    call.on('stream', function (stream) {
+      attachAudio(r, id, stream);
+      tuneSender(call);
+      setTimeout(function () { tuneSender(call); }, 1500);
+      muteOut(r, id);                       // مش بنبعت غير وقت الكلام
+    });
+    call.on('close', function () { onCallClosed(r, id); });
+    call.on('error', function () { onCallClosed(r, id); });
+    if (call.peerConnection) {
+      call.peerConnection.addEventListener('connectionstatechange', function () {
+        if (call.peerConnection.connectionState === 'failed') onCallClosed(r, id);
+      });
+    }
+  }
+  function onIncomingCall(r, call) {
+    addMember(r, call.peer, (call.metadata && call.metadata.name) || 'تليفون');
+    try { call.answer(S.localStream, { sdpTransform: tuneOpus }); } catch (e) {}
+    wireCall(r, call, call.peer);
+  }
+  function onCallClosed(r, id) {
+    var m = r.members.get(id); if (!m) return;
+    m.call = null; m.calling = false; m.sender = null;
+    if (m.el) { try { m.el.srcObject = null; } catch (e) {} }
+    if (r.members.has(id) && !S.leaving) {
+      clearTimeout(m.timer);
+      m.timer = setTimeout(function () { if (r.members.has(id) && !r.members.get(id).call) { r.members.get(id).calling = true; makeCall(r, id); } }, 1500);
+    }
+    render();
+  }
+  function dropMember(r, id) {
+    var m = r.members.get(id); if (!m) return;
+    clearTimeout(m.timer);
+    if (m.call) { try { m.call.close(); } catch (e) {} }
+    if (m.el) { try { m.el.srcObject = null; m.el.remove(); } catch (e) {} }
+    r.members.delete(id);
+    if (r.talker === id) r.talker = null;
+  }
+  function attachAudio(r, id, stream) {
+    var m = r.members.get(id); if (!m) return;
+    if (!m.el) {
+      var a = document.createElement('audio');
+      a.autoplay = true; a.playsInline = true; a.setAttribute('playsinline', '');
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      m.el = a;
+    }
+    m.el.srcObject = stream;
+    m.el.muted = (S.active !== r.code);
+    var p = m.el.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+  function muteOut(r, id) {
+    var m = r.members.get(id);
+    if (!m || !m.call || !m.call.peerConnection) return;
+    try {
+      var sender = m.call.peerConnection.getSenders().filter(function (s) { return s.track && s.track.kind === 'audio'; })[0];
+      if (sender) { m.sender = sender; sender.replaceTrack(null).catch(function () {}); }
+    } catch (e) {}
+  }
+  function setRoomAudio(r, audible) {
+    r.members.forEach(function (m) { if (m.el) m.el.muted = !audible; });
+  }
+
+  // ---------- الكلام ----------
+  function requestTalk() {
+    var r = active(); if (!r) return;
+    if (r.rec) return;
+    if (r.talker && r.talker !== r.myId) { beepBusy(); return; }
+    r.talker = r.myId; r.talkHintAt = nowMs();
+    micOn(r, true);
+    sendTalk(r, true);
+    render();
+  }
+  function releaseTalk() {
+    var r = active(); if (!r) return;
+    if (r.talker !== r.myId) return;
+    r.talker = null;
+    micOn(r, false);
+    sendTalk(r, false);
+    render();
+  }
+  function micOn(r, on) {
+    var t = micTrack();
+    r.members.forEach(function (m) {
+      if (!m.sender) return;
+      try { m.sender.replaceTrack(on ? t : null).catch(function () {}); } catch (e) {}
+    });
+    if (on) { try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {} }
+  }
+  function sendTalk(r, on) {
+    var msg = { t: 'talk', id: r.myId, on: on };
+    if (r.isDir) relayTalk(r, r.myId, on, null);
+    else if (r.hostConn && r.hostConn.open) { try { r.hostConn.send(msg); } catch (e) {} }
+  }
+  function onRemoteTalk(r, id, on) {
+    if (on) {
+      if (r.talker === r.myId) { if (id < r.myId) { r.talker = id; micOn(r, false); render(); } return; }
+      if (r.talker === id) return;
+      r.talker = id; r.talkHintAt = nowMs();
+      if (S.active === r.code) micOn(r, false);
+      if (S.active !== r.code) { r.unread++; renderHome(); }
+      beepIncoming();
+      notify(memberName(r, id) + ' بيتكلم', 'في غرفة ' + r.code, 'hts-' + r.code);
+      render();
+    } else if (r.talker === id) {
+      r.talker = null;
+      render();
+      if (S.active === r.code) beepFree();
+    }
+  }
+  function memberName(r, id) {
+    if (id === r.myId) return S.myName || 'انت';
+    var m = r.members.get(id);
+    return m ? m.name : 'حد';
+  }
+
+  // ---------- إحصائيات ----------
+  function pollStats(r) {
+    var sent = 0, recv = 0, rtts = [], lost = 0, got = 0, levels = {};
+    var jobs = [];
+    r.members.forEach(function (m) {
+      var pc = m.call && m.call.peerConnection;
+      if (!pc) { m.level = 0; return; }
+      jobs.push(pc.getStats().then(function (report) {
+        var level = 0;
+        report.forEach(function (x) {
+          if (x.type === 'outbound-rtp' && x.kind === 'audio') sent += (x.bytesSent || 0);
+          if (x.type === 'inbound-rtp' && x.kind === 'audio') {
+            recv += (x.bytesReceived || 0);
+            lost += (x.packetsLost || 0); got += (x.packetsReceived || 0);
+            if (typeof x.audioLevel === 'number') level = Math.max(level, x.audioLevel);
+            if (typeof x.jitter === 'number') rtts.push(x.jitter * 1000);
+          }
+          if (x.type === 'candidate-pair' && x.state === 'succeeded' && typeof x.currentRoundTripTime === 'number') rtts.push(x.currentRoundTripTime * 1000);
+        });
+        m.level = level; levels[m.id] = level;
+      }).catch(function () {}));
+    });
+    Promise.all(jobs).then(function () {
+      if (!S.rooms.has(r.code)) return;
+      var total = sent + recv;
+      if (r.lastBytes) {
+        r.budget = (total - r.lastBytes.total) / (STATS_EVERY / 3600000) / 1048576;
+      }
+      r.lastBytes = { total: total };
+      if (S.active === r.code) {
+        el.budget.textContent = '≈ ' + (r.budget || 0).toFixed(1) + ' ميجا/ساعة';
+        if (rtts.length) {
+          var avg = rtts.reduce(function (a, b) { return a + b; }, 0) / rtts.length;
+          var lossPct = (lost + got) > 0 ? (lost / (lost + got)) * 100 : 0;
+          var ms = Math.round(avg);
+          el.quality.textContent = 'تأخير ' + (ms < 10 ? '<10' : ms) + ' ملى' + (lossPct > 1 ? ' • فقد ' + lossPct.toFixed(0) + '%' : ' • تمام');
+          el.quality.className = lossPct > 5 ? 'q bad' : (lossPct > 1 ? 'q warn' : 'q ok');
+        }
+      }
+      if (!r.talker) {
+        var loudest = null, best = TALK_LEVEL;
+        Object.keys(levels).forEach(function (id) { if (levels[id] > best) { best = levels[id]; loudest = id; } });
+        if (loudest) { onRemoteTalk(r, loudest, true); }
+      } else if (r.talker !== r.myId && (nowMs() - r.talkHintAt > 2000)) {
+        if ((levels[r.talker] || 0) < TALK_LEVEL * 0.5) { r.talker = null; render(); }
+      }
+    });
+  }
+  function startStats(r) { stopStats(r); r.statsTimer = setInterval(function () { pollStats(r); }, STATS_EVERY); pollStats(r); }
+  function stopStats(r) { if (r.statsTimer) { clearInterval(r.statsTimer); r.statsTimer = null; } }
+
+  // ---------- رسالة صوتية ----------
+  function tickRec(r) {
+    if (!r.rec) return;
+    var s = Math.floor((nowMs() - r.recStart) / 1000);
+    if (S.active === r.code) el.vmTime.textContent = '● ' + s + ' ث';
+    if (s >= 45) { stopRec(r); return; }
+    setTimeout(function () { tickRec(r); }, 500);
+  }
+  function toggleRec() {
+    var r = active(); if (!r) return;
+    if (r.rec) { stopRec(r); return; }
+    if (r.talker && r.talker !== r.myId) { beepBusy(); toast('لحظة — حد على الهوا دلوقتي'); return; }
+    if (typeof MediaRecorder === 'undefined') { toast('المتصفح ده مش بيسجّل'); return; }
+    var opts = { audioBitsPerSecond: 16000 };
+    try {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) opts.mimeType = 'audio/webm;codecs=opus';
+      r.rec = new MediaRecorder(S.localStream, opts);
+    } catch (e) { toast('التسجيل مش راضي يشتغل هنا'); r.rec = null; return; }
+    r.recChunks = []; r.recStart = nowMs();
+    r.rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) r.recChunks.push(ev.data); };
+    r.rec.onstop = function () { onRecStop(r); };
+    r.rec.start(1000);
+    micOn(r, true);
+    el.vmBtn.classList.add('is-rec');
+    el.vmBtn.textContent = 'سيب تخلص';
+    tickRec(r);
+  }
+  function stopRec(r) { if (!r.rec) return; try { r.rec.stop(); } catch (e) {} }
+  function onRecStop(r) {
+    var ms = nowMs() - r.recStart;
+    var chunks = r.recChunks || [];
+    r.rec = null; r.recChunks = [];
+    micOn(r, false);
+    el.vmBtn.classList.remove('is-rec');
+    el.vmBtn.textContent = 'ابعت رسالة';
+    el.vmTime.textContent = '';
+    var blob = new Blob(chunks, { type: 'audio/webm' });
+    if (ms < 700 || !blob.size) { toast('التسجيل قصير أوي — دوس واتكلم شوية'); return; }
+    if (r.members.size) { sendVm(r, { id: randCode(8), name: S.myName || 'انت', ms: ms, blob: blob }); toast('الرسالة راحت للغرفة'); }
+    else { r.vmQueue.push({ id: randCode(8), name: S.myName || 'انت', ms: ms, blob: blob }); toast('مفيش حد سامع دلوقتي — الرسالة محفوظة على تليفونك وهتتبعت أول ما حد يدخل', 5000); }
+  }
+  function flushVm(r) {
+    if (!r.vmQueue.length || !r.members.size) return;
+    var q = r.vmQueue; r.vmQueue = [];
+    q.forEach(function (vm) { sendVm(r, vm); });
+  }
+  function b64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { var s = String(fr.result || ''); res(s.slice(s.indexOf(',') + 1)); };
+      fr.onerror = rej;
+      fr.readAsDataURL(blob);
+    });
+  }
+  function sendVm(r, vm) {
+    b64(vm.blob).then(function (data) {
+      var CH = 24000, n = Math.ceil(data.length / CH) || 1, parts = [];
+      for (var i = 0; i < n; i++) parts.push({ t: 'vmp', id: vm.id, i: i, n: n, name: vm.name, ms: vm.ms, d: data.slice(i * CH, (i + 1) * CH) });
+      deliverVm(r, parts);
+    }).catch(function () {});
+  }
+  function deliverVm(r, parts) {
+    if (r.isDir) {
+      r.members.forEach(function (m) { if (m.conn && m.conn.open) { parts.forEach(function (p) { try { m.conn.send(p); } catch (e) {} }); } });
+    } else if (r.hostConn && r.hostConn.open) {
+      parts.forEach(function (p) { try { r.hostConn.send(p); } catch (e) {} });
+    }
+  }
+  function onVmPart(r, d, fromConn) {
+    if (r.isDir && fromConn) {
+      r.members.forEach(function (m) { if (m.conn && m.conn.open && m.conn !== fromConn) { try { m.conn.send(d); } catch (e) {} } });
+    }
+    var key = (d.id || '') + '|' + (d.name || '');
+    var e = r.vmIn[key];
+    if (!e) e = r.vmIn[key] = { parts: new Array(d.n || 1), got: 0, n: d.n || 1, name: d.name || 'حد', ms: d.ms || 0 };
+    if (typeof d.i === 'number' && e.parts[d.i] === undefined) { e.parts[d.i] = d.d; e.got++; }
+    if (e.got === e.n) { delete r.vmIn[key]; playVm(r, e); }
+  }
+  function playVm(r, e) {
+    try {
+      var bin = atob(e.parts.join('')), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([arr], { type: 'audio/webm' }));
+      if (r.vmPlaying) { try { r.vmPlaying.pause(); } catch (x) {} }
+      var a = new Audio(url); a.playsInline = true;
+      r.vmPlaying = a;
+      a.play().catch(function () {});
+      beep(520, 0.08, 0.09);
+      notify('رسالة صوتية من ' + e.name, 'في غرفة ' + r.code, 'hts-vm-' + r.code);
+      if (S.active === r.code) showVm(e.name, e.ms, url);
+      else { r.unread++; renderHome(); }
+    } catch (x) {}
+  }
+  function showVm(name, ms, url) {
+    if (!el.vmLine) return;
+    var secs = Math.max(1, Math.round(ms / 1000));
+    el.vmLine.hidden = false;
+    el.vmLine.innerHTML = '';
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'vm-chip';
+    b.textContent = '▶ رسالة من ' + name + ' · ' + secs + ' ث';
+    b.addEventListener('click', function () { try { var a = new Audio(url); a.play(); } catch (e) {} });
+    el.vmLine.appendChild(b);
+  }
+
+  // ---------- الواجهة ----------
+  function renderHome() {
+    if (!el.roomsList) return;
+    var codes = Array.from(S.rooms.keys());
+    el.roomsEmpty.hidden = codes.length > 0;
+    el.roomsList.innerHTML = '';
+    codes.forEach(function (code) {
+      var r = S.rooms.get(code);
+      var li = document.createElement('li');
+      li.className = 'room-row' + (S.active === code ? ' is-active' : '');
+      var main = document.createElement('button');
+      main.type = 'button'; main.className = 'room-open';
+      var top = document.createElement('span'); top.className = 'room-code'; top.textContent = code;
+      var sub = document.createElement('span'); sub.className = 'room-sub';
+      var n = r.members.size + 1;
+      var talking = r.talker ? (r.talker === r.myId ? 'بتتكلم' : memberName(r, r.talker) + ' بيتكلم') : '';
+      sub.textContent = (r.members.size ? n + ' متصلين' : 'مستنية حد') + (talking ? ' · ' + talking : '');
+      main.appendChild(top); main.appendChild(sub);
+      if (r.unread) {
+        var b = document.createElement('span'); b.className = 'badge'; b.textContent = r.unread;
+        main.appendChild(b);
+      }
+      main.addEventListener('click', function () { switchRoom(code); });
+      var x = document.createElement('button');
+      x.type = 'button'; x.className = 'room-x'; x.setAttribute('aria-label', 'اقفل الغرفة');
+      x.textContent = '✕';
+      x.addEventListener('click', function (e) { e.stopPropagation(); leaveRoom(code); });
+      li.appendChild(main); li.appendChild(x);
+      el.roomsList.appendChild(li);
+    });
+  }
+
+  function render() {
+    var r = active();
+    if (!r) return;
+    el.codeValue.textContent = r.code;
+    el.roomTitle.textContent = 'غرفة ' + r.code;
+    el.members.innerHTML = '';
+    var all = [{ id: r.myId, name: S.myName || 'انت', me: true, on: true }];
+    r.members.forEach(function (m) { all.push({ id: m.id, name: m.name, me: false, on: !!(m.call && m.call.peerConnection && m.call.peerConnection.connectionState === 'connected') }); });
+    all.forEach(function (p) {
+      var li = document.createElement('li');
+      li.className = (p.me ? 'me ' : '') + (r.talker === p.id ? 'talking ' : '') + (p.on ? 'on' : 'dead');
+      var d = document.createElement('span'); d.className = 'dot';
+      var s = document.createElement('span'); s.textContent = p.name + (p.me ? ' (انت)' : '');
+      li.appendChild(d); li.appendChild(s);
+      el.members.appendChild(li);
+    });
+    var other = r.talker && r.talker !== r.myId;
+    el.ptt.classList.toggle('is-locked', !!other);
+    el.ptt.classList.toggle('is-talking', r.talker === r.myId);
+    el.pttLabel.textContent = other ? 'استنى دورك' : (r.talker === r.myId ? 'انت على الهوا' : 'دوس واتكلم');
+    el.talkerLine.hidden = !other;
+    if (other) el.talkerName.textContent = memberName(r, r.talker);
+    var n = r.members.size + 1;
+    status(r.members.size === 0 ? (r.isDir ? 'الغرفة فاضية — ابعت الكود وخلّي حد يدخل' : 'بندخل… لحظة') : 'معاك ' + n + ' في الغرفة');
+    el.notifyBtn.textContent = S.notifyOn ? 'هنبّهك ✓' : 'نبّهني لما حد يتكلم';
+  }
+
+  function openRoomScreen() {
+    S.mode = 'room';
+    el.screenHome.classList.remove('is-active');
+    el.screenRoom.classList.add('is-active');
+    var r = active();
+    if (r) {
+      setRoomAudio(r, true);
+      S.rooms.forEach(function (x) { if (x !== r) setRoomAudio(x, false); });
+      setupMediaSession(r);
+      startKeepAlive();
+      requestWakeLock();
+      el.vmLine.hidden = true;
+      render();
+    }
+  }
+  function backHome() {
+    S.mode = 'home';
+    el.screenRoom.classList.remove('is-active');
+    el.screenHome.classList.add('is-active');
+    renderHome();
+  }
+
+  // ---------- الدخول ----------
   function readName() {
     var v = (el.nameInput.value || '').trim().slice(0, 14);
-    if (!v) v = 'تليفون ' + randCode(2);
-    return v;
+    if (v) { S.myName = v; try { localStorage.setItem('hts_name', v); } catch (e) {} }
+    return S.myName || 'تليفون ' + randCode(2);
   }
-
-  function createRoom() {
-    S.myName = readName();
-    el.createBtn.disabled = true;
-    getMic().then(function () {
-      S.role = 'host';
-      S.code = randCode(4);
-      S.myId = 'hts' + S.code + 'h';
-      openRoomScreen();
-      status('بنجهز الغرفة…');
-      startPeer(S.myId);
-      startStats();
-      el.createBtn.disabled = false;
-    }).catch(micError);
-  }
-
-  function joinRoom() {
-    var code = cleanCode(el.codeInput.value);
-    if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف. اتأكد منه واكتبه تاني.'; return; }
-    S.myName = readName();
-    el.joinBtn.disabled = true;
-    getMic().then(function () {
-      S.role = 'guest';
-      S.code = code;
-      S.myId = 'hts' + code + randCode(5);
-      openRoomScreen();
-      status('بندخل الغرفة…');
-      startPeer(S.myId);
-      startStats();
-      el.joinBtn.disabled = false;
-    }).catch(micError);
-  }
-
   function micError(err) {
-    el.createBtn.disabled = false; el.joinBtn.disabled = false;
     var t = err && err.name;
-    try { console.log('mic error', err && err.name, err && err.message); } catch (e) {}
-    var msg = t === 'NotAllowedError' ? 'لازم تسمح للمتصفح بالمايك عشان تقدر تتكلم.'
-      : t === 'NotFoundError' ? 'مش لاقي مايك في الجهاز.'
-      : (err && err.message === 'browser') ? 'المتصفح ده مش بيدعم المايك. جرّب Chrome أو Safari.'
-      : 'المايك مش شغال. اقفل أي تطبيق تاني بيستخدمه وجرب تاني.';
+    var msg = t === 'NotAllowedError' ? 'المتصفح محتاج إذن المايك عشان تسمع وتتكلم. اديله الإذن وجرب تاني.'
+      : t === 'NotFoundError' ? 'مش لاقي مايك في التليفون ده.'
+      : (err && err.message === 'browser') ? 'المتصفح ده مش عارف يفتح المايك — جرّب Chrome أو Safari.'
+      : 'المايك مش راضي يفتح — اقفل أي تطبيق تاني بيستخدمه وجرب.';
     el.homeMsg.textContent = msg;
     toast(msg, 4000);
-    backHome();
+  }
+  function createRoom() {
+    readName();
+    getMic().then(function () {
+      var code = randCode(4);
+      enterRoom(code, '', true);
+      startKeepAlive();
+      var r = active();
+      if (r) { toast('الغرفة اتفتحت — الكود ' + code + '، ابعته لصحابك', 4200); }
+    }).catch(micError);
+  }
+  function joinRoom() {
+    var code = cleanCode(el.codeInput.value);
+    if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف — راجعه تاني.'; return; }
+    readName();
+    getMic().then(function () { enterRoom(code); }).catch(micError);
   }
 
-  function leaveRoom() {
-    S.leaving = true;
-    try { if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'bye', id: S.myId }); } catch (e) {}
-    S.members.forEach(function (m, id) { dropMember(id); });
-    clearTimeout(S.hostTimer);
-    stopStats();
-    setMic(false);
-    if (S.localStream) { S.localStream.getTracks().forEach(function (t) { t.stop(); }); S.localStream = null; }
-    destroyPeer();
-    S.hostConn = null; S.talker = null; S.lastBytes = null; S.budgetMBh = 0; S.role = null; S.code = '';
-    el.quality.textContent = '—'; el.budget.textContent = '—';
-    backHome();
-    setTimeout(function () { S.leaving = false; }, 300);
+  function shareUrl(code) {
+    return location.origin + location.pathname + '?r=' + code;
   }
 
-  // ---------- ربط الأزرار ----------
   function bind() {
     el.createBtn.addEventListener('click', createRoom);
     el.joinBtn.addEventListener('click', joinRoom);
@@ -555,34 +841,36 @@
       el.homeMsg.textContent = '';
     });
     el.codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom(); });
-    el.leaveBtn.addEventListener('click', leaveRoom);
+    el.backBtn.addEventListener('click', backHome);
+    el.leaveBtn.addEventListener('click', function () { var r = active(); if (r) leaveRoom(r.code); });
     el.codeChip.addEventListener('click', function () {
-      var url = shareUrl();
+      var r = active(); if (!r) return;
+      var url = shareUrl(r.code);
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function () { toast('اتنسخ اللينك'); }, function () { toast('الكود: ' + S.code); });
-      } else toast('الكود: ' + S.code);
+        navigator.clipboard.writeText(url).then(function () { toast('اللينك اتنسخ'); }, function () { toast('الكود: ' + r.code); });
+      } else toast('الكود: ' + r.code);
     });
     el.shareBtn.addEventListener('click', function () {
-      var url = shareUrl();
-      if (navigator.share) navigator.share({ title: 'هل تسمعني', text: 'ادخل الغرفة بالكود ' + S.code, url: url }).catch(function () {});
+      var r = active(); if (!r) return;
+      var url = shareUrl(r.code);
+      if (navigator.share) navigator.share({ title: 'هل تسمعني', text: 'ادخل الغرفة بالكود ' + r.code, url: url }).catch(function () {});
       else toast('ابعت اللينك: ' + url, 5000);
     });
+    el.notifyBtn.addEventListener('click', askNotify);
+    el.vmBtn.addEventListener('click', toggleRec);
 
     var ptt = el.ptt;
-    var down = function (e) { e.preventDefault(); requestTalk(); };
-    var up = function (e) { if (e) e.preventDefault(); releaseTalk(); };
-    ptt.addEventListener('pointerdown', down);
-    ptt.addEventListener('pointerup', up);
-    ptt.addEventListener('pointercancel', up);
-    ptt.addEventListener('pointerleave', up);
+    ptt.addEventListener('pointerdown', function (e) { e.preventDefault(); requestTalk(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+      ptt.addEventListener(ev, function (e) { if (e) e.preventDefault(); releaseTalk(); });
+    });
     ptt.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     window.addEventListener('blur', releaseTalk);
 
     window.addEventListener('beforeunload', function () {
-      try { if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'bye', id: S.myId }); } catch (e) {}
+      S.rooms.forEach(function (r) { try { if (r.hostConn && r.hostConn.open) r.hostConn.send({ t: 'bye', id: r.myId }); } catch (e) {} });
     });
 
-    // إضافة للشاشة الرئيسية
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault(); S.deferredInstall = e; el.installBtn.hidden = false;
     });
@@ -590,31 +878,40 @@
       if (S.deferredInstall) { S.deferredInstall.prompt(); S.deferredInstall = null; el.installBtn.hidden = true; }
     });
 
-    // لينك فيه كود جاهز: ?r=ABCD
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible') return;
+      requestWakeLock();
+      var r = active();
+      if (r) {
+        r.members.forEach(function (m) { if (m.el && m.el.paused) m.el.play().catch(function () {}); });
+        if (!r.isDir && (!r.hostConn || !r.hostConn.open)) connectToHost(r);
+      }
+      if (S.keepAlive && S.keepAlive.paused) S.keepAlive.play().catch(function () {});
+    });
+
     try {
       var q = new URLSearchParams(location.search).get('r');
       if (q) { var c = cleanCode(q); if (c.length === 4) { el.codeInput.value = c; el.homeMsg.textContent = 'الكود متسجل — دوس «ادخل بالكود».'; } }
     } catch (e) {}
   }
 
-  function shareUrl() {
-    var base = location.origin + location.pathname;
-    return base + '?r=' + S.code;
-  }
-
-  // ---------- تشغيل ----------
   function init() {
     cacheEls();
     bind();
+    try { S.myName = localStorage.getItem('hts_name') || ''; if (S.myName) el.nameInput.value = S.myName; } catch (e) {}
+    loadRooms();
+    renderHome();
+    if ('Notification' in window && Notification.permission === 'granted') S.notifyOn = true;
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
-      });
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  // للاختبار الآلي
-  window.__hts = { S: S, createRoom: createRoom, joinRoom: joinRoom, requestTalk: requestTalk, releaseTalk: releaseTalk, tuneOpus: tuneOpus };
+  window.__hts = {
+    S: S, active: active, enterRoom: enterRoom, leaveRoom: leaveRoom, switchRoom: switchRoom,
+    createRoom: createRoom, joinRoom: joinRoom, requestTalk: requestTalk, releaseTalk: releaseTalk,
+    toggleRec: toggleRec, tuneOpus: tuneOpus, render: render, renderHome: renderHome
+  };
 })();
