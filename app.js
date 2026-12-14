@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -597,6 +597,8 @@
           var ms = Math.round(avg);
           el.quality.textContent = 'تأخير ' + (ms < 10 ? '<10' : ms) + ' ملى' + (lossPct > 1 ? ' • فقد ' + lossPct.toFixed(0) + '%' : ' • تمام');
           el.quality.className = lossPct > 5 ? 'q bad' : (lossPct > 1 ? 'q warn' : 'q ok');
+          r.weak = (lossPct > 5 || ms > 400);
+          if (S.active === r.code && el.lineWrap) el.lineWrap.classList.toggle('is-weak', !!r.weak);
         }
       }
       if (!r.talker) {
@@ -753,17 +755,50 @@
     if (!r) return;
     el.codeValue.textContent = r.code;
     el.roomTitle.textContent = 'غرفة ' + r.code;
+    // الخط: كل واحد نقطة عليه
+    var people = [{ id: r.myId, name: S.myName || 'انت', me: true, on: true }];
+    r.members.forEach(function (m) {
+      people.push({
+        id: m.id, name: m.name, me: false,
+        on: !!(m.call && m.call.peerConnection && m.call.peerConnection.connectionState === 'connected')
+      });
+    });
+    var nodes = el.lineNodes;
+    if (nodes) {
+      nodes.innerHTML = '';
+      var n = people.length;
+      people.forEach(function (p, i) {
+        var pct = n === 1 ? 50 : 92 - (84 * i / (n - 1));   // أنا على اليمين
+        var d = document.createElement('span');
+        d.className = 'node' + (p.me ? ' me' : '') + (p.on ? ' on' : '') + (r.talker === p.id ? ' talking' : '');
+        d.style.left = pct + '%';
+        var nm = document.createElement('span');
+        nm.className = 'node-name';
+        nm.textContent = p.me ? 'انت' : p.name;
+        d.appendChild(nm);
+        nodes.appendChild(d);
+      });
+    }
     el.members.innerHTML = '';
-    var all = [{ id: r.myId, name: S.myName || 'انت', me: true, on: true }];
-    r.members.forEach(function (m) { all.push({ id: m.id, name: m.name, me: false, on: !!(m.call && m.call.peerConnection && m.call.peerConnection.connectionState === 'connected') }); });
-    all.forEach(function (p) {
+    people.forEach(function (p) {
       var li = document.createElement('li');
-      li.className = (p.me ? 'me ' : '') + (r.talker === p.id ? 'talking ' : '') + (p.on ? 'on' : 'dead');
-      var d = document.createElement('span'); d.className = 'dot';
-      var s = document.createElement('span'); s.textContent = p.name + (p.me ? ' (انت)' : '');
-      li.appendChild(d); li.appendChild(s);
+      li.className = 'sr-only';
+      li.textContent = p.name + (r.talker === p.id ? ' بيتكلم' : '');
       el.members.appendChild(li);
     });
+    if (el.lineWrap) {
+      // النبضة بتطلع من اللي بيتكلم
+      var talkIdx = 0;
+      people.forEach(function (p, i) { if (p.id === r.talker) talkIdx = i; });
+      var nAll = people.length;
+      var fromPct = nAll === 1 ? 50 : 92 - (84 * talkIdx / (nAll - 1));
+      el.lineWrap.style.setProperty('--from', fromPct + '%');
+      el.lineWrap.style.setProperty('--to', (100 - fromPct) + '%');
+      el.lineWrap.classList.toggle('is-empty', r.members.size === 0);
+      el.lineWrap.classList.toggle('is-live', r.members.size > 0 && !r.talker);
+      el.lineWrap.classList.toggle('is-talking', !!r.talker);
+      el.lineWrap.classList.toggle('is-weak', !!(r.weak));
+    }
     var other = r.talker && r.talker !== r.myId;
     el.ptt.classList.toggle('is-locked', !!other);
     el.ptt.classList.toggle('is-talking', r.talker === r.myId);
