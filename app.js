@@ -48,6 +48,12 @@
   function cleanCode(v) {
     return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[01OI]/g, '').slice(0, 4);
   }
+  function lbl(b, t) {
+    if (!b) return;
+    var sp = b.querySelector('.lb');
+    if (sp) sp.textContent = t; else b.textContent = t;
+  }
+
   function toast(msg, ms) {
     el.toast.textContent = msg; el.toast.hidden = false;
     clearTimeout(toast._t);
@@ -115,7 +121,7 @@
     if (!('Notification' in window)) { toast('المتصفح ده مش بيعرف ينبّه'); return; }
     Notification.requestPermission().then(function (p) {
       S.notifyOn = p === 'granted';
-      el.notifyBtn.textContent = S.notifyOn ? 'هنبّهك ✓' : 'نبّهني';
+      lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
       toast(S.notifyOn ? 'هنبهك لما حد يتكلم' : 'مفيش إشعارات من غير إذن');
     }).catch(function () {});
   }
@@ -650,7 +656,7 @@
     r.rec.start(1000);
     micOn(r, true);
     el.vmBtn.classList.add('is-rec');
-    el.vmBtn.textContent = 'سيب';
+    lbl(el.vmBtn, 'سيب'); el.vmBtn.classList.add('is-on');
     tickRec(r);
   }
   function stopRec(r) { if (!r.rec) return; try { r.rec.stop(); } catch (e) {} }
@@ -660,7 +666,7 @@
     r.rec = null; r.recChunks = [];
     micOn(r, false);
     el.vmBtn.classList.remove('is-rec');
-    el.vmBtn.textContent = 'رسالة صوتية';
+    lbl(el.vmBtn, 'رسالة صوتية'); el.vmBtn.classList.remove('is-on');
     el.vmTime.textContent = '';
     var blob = new Blob(chunks, { type: 'audio/webm' });
     if (ms < 700 || !blob.size) { toast('التسجيل قصير أوي — دوس واتكلم شوية'); return; }
@@ -925,7 +931,8 @@
       el.lineWrap.classList.toggle('is-collective', r.members.size + 1 >= 3);
       if (el.roomFoot) el.roomFoot.classList.toggle('is-weak', !!r.weak);
       if (window.WORLD && window.WORLD.set) {
-        window.WORLD.set(r.talker ? 'talk' : (r.members.size + 1 >= 3 ? 'group' : (r.weak ? 'void' : 'idle')), 0.5, 0.30);
+        window.WORLD.set(r.talker ? 'talk' : (r.members.size + 1 >= 3 ? 'group' : 'idle'), 0.5, 0.30);
+        window.WORLD.weak = r.weak ? 1 : 0;
       }
       if (el.roomWorld) {
         el.roomWorld.classList.toggle('state-transmit', !!r.talker);
@@ -933,6 +940,11 @@
         el.roomWorld.classList.toggle('state-void', !!(r.weak));
       }
       el.lineWrap.classList.toggle('is-weak', !!(r.weak));
+      if (el.screenRoom) el.screenRoom.classList.toggle('is-weak', !!r.weak);
+      if (S.active === r.code) {
+        if (r.weak) S._wasWeak = true;
+        else if (S._wasWeak) { S._wasWeak = false; toast('الخط رجع', 2200); }
+      }
       if (el.lineCaption) {
         el.lineCaption.textContent = r.hostGone
           ? 'الروم قفلت. ارجع وابعتله الكود تاني.'
@@ -953,7 +965,7 @@
     status(r.hostGone ? 'اللي فتح الروم خرج'
       : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
       : n + ' على الخط');
-    el.notifyBtn.textContent = S.notifyOn ? 'هنبّهك ✓' : 'نبّهني';
+    lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
   }
 
   function openRoomScreen() {
@@ -1005,7 +1017,7 @@
       enterRoom(code, '', true);
       startKeepAlive();
       var r = active();
-      if (r) { toast('الروم فتح. الكود ' + code, 4000); }
+      if (r && r.role === 'guest') { toast('دخلت الروم ' + code, 2600); }
     }).catch(micError);
   }
   function joinRoom() {
@@ -1111,16 +1123,16 @@
       if (!armed) {
         armed = true;
         el.leaveBtn.classList.add('is-armed');
-        el.leaveBtn.textContent = 'متأكد؟';
+        lbl(el.leaveBtn, 'متأكد؟');
         clearTimeout(armTimer);
         armTimer = setTimeout(function () {
-          armed = false; el.leaveBtn.classList.remove('is-armed'); el.leaveBtn.textContent = 'امسح الروم';
+          armed = false; el.leaveBtn.classList.remove('is-armed'); lbl(el.leaveBtn, 'امسح الروم');
         }, 3500);
         return;
       }
       clearTimeout(armTimer); armed = false;
       el.leaveBtn.classList.remove('is-armed');
-      el.leaveBtn.textContent = 'امسح الروم';
+      lbl(el.leaveBtn, 'امسح الروم');
       leaveRoom(r.code);
       toast('الروم اتمسح');
     });
