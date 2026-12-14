@@ -516,6 +516,8 @@
 
   // ---------- الكلام ----------
   function requestTalk() {
+    var rr = active();
+    if (rr && rr.hostGone) return;
     var r = active(); if (!r) return;
     if (r.rec) return;
     if (r.talker && r.talker !== r.myId) { toast('لحظة — حد على الهوا'); return; }
@@ -818,7 +820,8 @@
     var other = r.talker && r.talker !== r.myId;
     el.ptt.classList.toggle('is-locked', !!other);
     el.ptt.classList.toggle('is-talking', r.talker === r.myId);
-    el.pttLabel.textContent = other ? 'استنى' : (r.talker === r.myId ? 'على الهوا' : 'اتكلم');
+    el.pttLabel.textContent = r.hostGone ? 'الروم قفلت' : (other ? 'استنى' : (r.talker === r.myId ? 'على الهوا' : 'اتكلم'));
+    if (el.ptt) el.ptt.classList.toggle('is-dead', !!r.hostGone);
     el.talkerLine.hidden = !other;
     if (other) el.talkerName.textContent = memberName(r, r.talker);
     var n = r.members.size + 1;
