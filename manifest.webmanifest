@@ -1,0 +1,21 @@
+{
+  "name": "هل تسمعني",
+  "short_name": "هل تسمعني",
+  "description": "خط صوت مباشر بين تليفونين أو أكتر، بالكود، بدون تسجيل.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0e12",
+  "theme_color": "#0a0e12",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
