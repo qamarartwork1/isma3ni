@@ -7,7 +7,7 @@
            cv.getContext('experimental-webgl');
   if (!gl) return;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var S = window.WORLD = { state: 'idle', cx: 0.5, cy: 0.42 };
+  var S = window.WORLD = { state: 'idle', cx: 0.5, cy: 0.42, orbY: 0.410 };
 
   /* ---------- رياضيات ---------- */
   function persp(fovy, aspect, near, far) {
@@ -38,8 +38,8 @@
     '            mix(dot(hash3(i+vec3(0.,1.,1.)),f-vec3(0.,1.,1.)), dot(hash3(i+vec3(1.,1.,1.)),f-vec3(1.,1.,1.)),u.x),u.y),u.z); }'
   ].join('\n');
   var PAL = [
-    'vec3 palA(){ return mix(mix(vec3(0.10,0.72,0.85), vec3(0.55,0.85,1.0), uHot), vec3(0.55,0.42,1.0), uGroup); }',
-    'vec3 palB(){ return mix(mix(vec3(0.62,0.25,0.95), vec3(0.75,1.0,0.92), uHot), vec3(0.85,0.70,1.0), uGroup); }'
+    'vec3 palA(){ return mix(vec3(0.231,0.941,0.690), vec3(0.545,0.42,1.0), uGroup*0.85); }',
+    'vec3 palB(){ return mix(vec3(0.545,0.42,1.0), vec3(0.70,0.58,1.0), uGroup); }'
   ].join('\n');
 
   function sh(type, src) {
@@ -67,11 +67,50 @@
     ' float t = uTime * (0.06 + uHot*0.12); float n=0.0, amp=0.55; vec3 q=vec3(p*1.9, t);' +
     ' for(int i=0;i<3;i++){ n += amp*snoise(q); q*=2.07; amp*=0.52; }' +
     ' float d = length(p); float glow = smoothstep(1.25, 0.05, d);' +
-    ' vec3 col = mix(vec3(0.006,0.008,0.026), palA()*0.34, smoothstep(-0.05,0.85,n)*glow*0.95);' +
-    ' col += palB()*pow(max(n,0.0),3.0)*0.45*glow;' +
+    ' vec3 col = mix(vec3(0.006,0.008,0.024), palA()*0.20, smoothstep(0.05,0.95,n)*glow*0.75);' +
+    ' col += palB()*pow(max(n,0.0),3.0)*0.30*glow;' +
     ' col += palA()*0.16*glow*(0.55+0.45*sin(uTime*0.6+d*4.0));' +
-    ' col *= mix(1.0, 0.42, uVoid); col *= 0.9 + 0.9*uHot*glow;' +
+    ' col *= mix(1.0, 0.42, uVoid); col *= 0.92;' +
     ' gl_FragColor = vec4(col, 1.0); }'
+  );
+
+  var orbP = prog(
+    HEADV + 'attribute vec2 aP; void main(){ gl_Position = vec4(aP, 0.0, 1.0); }',
+    HEAD + 'uniform vec2 uRes; uniform float uOrbY;\n' + NOISE + '\n' + PAL + '\n' +
+    'void main(){' +
+    ' vec2 uv = (gl_FragCoord.xy - vec2(0.5*uRes.x, uOrbY*uRes.y)) / uRes.y;' +
+    ' float R = 0.104;' +
+    ' float d = length(uv) / R;' +
+    ' float z = sqrt(max(1.0 - d*d, 0.0));' +
+    ' vec3 N = vec3(uv/R, z);' +
+    ' vec3 L1 = normalize(vec3(0.34, 0.46, 0.82));' +
+    ' vec3 L2 = normalize(vec3(-0.58, -0.34, 0.44));' +
+    ' float diff = max(dot(N,L1), 0.0), fill = max(dot(N,L2), 0.0);' +
+    ' float mott = snoise(vec3(uv/R*1.6, uTime*(0.26 + uHot*0.55))) * 0.5 + 0.5;' +
+    ' float mott2 = snoise(vec3(uv/R*4.3, uTime*0.5)) * 0.5 + 0.5;' +
+    ' vec3 deep = vec3(0.005, 0.030, 0.034);' +
+    ' vec3 lit = palA() * (0.30 + 0.42*mott) + palB() * 0.05;' +
+    ' float spec = pow(max(dot(N, normalize(vec3(0.22, 0.50, 0.84))), 0.0), 42.0);' +
+    ' float flow = snoise(vec3(uv/R*3.1, uTime*0.55));' +
+    ' float edge = pow(1.0 - z, 2.2);' +
+    ' float shadowSide = clamp(0.5 - 0.5*dot(N, L1), 0.0, 1.0);' +
+    ' float key = clamp(diff*1.05 + fill*0.14, 0.0, 1.0);' +
+    ' vec3 col = mix(deep, lit, smoothstep(0.02, 1.0, key));' +
+    ' col += palA() * pow(1.0 - z, 3.2) * 0.48;' +
+    ' col += palA() * 0.10 * mott2 * z;' +
+    ' col += mix(palA(), vec3(1.0), 0.40) * spec * 0.70;' +
+    ' col += palA() * flow * 0.05;' +
+    ' col += palA() * pow(1.0 - z, 10.0) * uHot * 0.90;' +
+    ' col += palB() * edge * shadowSide * 0.55;' +
+    ' col *= 0.52 + 0.48*pow(z, 0.55);' +
+    ' col *= 1.0 + uHot*0.22;' +
+    ' float aBody = 1.0 - smoothstep(0.965, 1.0, d);' +
+    ' float aHalo = pow(max(1.0 - (d - 1.0)/0.42, 0.0), 3.0) * (0.24 + 0.26*uHot);' +
+    ' vec3 haloCol = palA() * 0.75;' +
+    ' vec3 outc = mix(haloCol, col, aBody);' +
+    ' float a = max(aBody, aHalo);' +
+    ' outc *= mix(1.0, 0.30, uVoid);' +
+    ' gl_FragColor = vec4(outc, a * mix(1.0, 0.55, uVoid)); }'
   );
 
   var coreP = prog(
@@ -80,21 +119,25 @@
     'varying vec3 vN; varying vec3 vV; varying float vD;' +
     'void main(){ float n = snoise(aP*1.7 + vec3(0.0,0.0,uTime*0.5)); float d = n*(0.10+0.20*uHot);' +
     ' vec3 p = aP + aN*d; vD = d;' +
-    ' vec4 mv = uM * vec4(p,1.0); vV = -mv.xyz; vN = mat3(uM) * aN;' +
+    ' vec4 mv = uM * vec4(p,1.0); vV = -mv.xyz; vN = mat3(uM) * normalize(aP);' +
     ' gl_Position = uMVP * vec4(p,1.0); }',
-    HEAD + NOISE + PAL + '\nvarying vec3 vN; varying vec3 vV; varying float vD;' +
+    HEAD + NOISE + PAL + '\nuniform float uPass; uniform float uDbg;\nvarying vec3 vN; varying vec3 vV; varying float vD;' +
     'void main(){' +
     ' vec3 N = normalize(vN); vec3 V = normalize(vV);' +
+    ' if (uDbg > 0.5) { gl_FragColor = vec4(N*0.5+0.5, 1.0); return; }' +
+    ' if (uPass > 0.5) { float r = pow(1.0 - max(dot(N,V),0.0), 3.0);' +
+    '   gl_FragColor = vec4(palA()*r*(1.1+uHot*0.9), r*(0.75+uHot*0.5)); return; }' +
     ' vec3 L1 = normalize(vec3(0.45, 0.75, 0.55)); vec3 L2 = normalize(vec3(-0.65, -0.25, 0.45));' +
     ' float d1 = max(dot(N, L1), 0.0), d2 = max(dot(N, L2), 0.0);' +
     ' float fres = pow(1.0 - max(dot(N, V), 0.0), 2.6);' +
     ' float spec = pow(max(dot(reflect(-L1, N), V), 0.0), 28.0);' +
-    ' vec3 base = mix(palA()*0.085, palB()*0.17, clamp(0.5 + vD*3.0, 0.0, 1.0));' +
+    ' vec3 base = mix(palA()*0.16, palB()*0.30, clamp(0.5 + vD*3.0, 0.0, 1.0));' +
     ' float n2 = snoise(N*2.6 + vec3(0.0,0.0,uTime*0.55));' +
-    ' vec3 col = base * (0.18 + 0.75*d1 + 0.30*d2) * (0.72 + 0.55*n2);' +
+    ' float limb = pow(max(dot(N, V), 0.0), 0.55);' +
+    ' vec3 col = base * (0.10 + 0.55*d1 + 0.22*d2) * (0.55 + 0.45*n2) * (0.35 + 0.65*limb);' +
     ' col += palB() * spec * (0.30 + uHot*0.8);' +
-    ' col += palA() * fres * (0.40 + uHot*0.7);' +
-    ' float a = clamp(0.02 + 0.52*fres + 0.05*d1 + 0.28*spec, 0.0, 0.85) * mix(1.0, 0.42, uVoid);' +
+    ' col += palA() * fres * (0.65 + uHot*0.9);' +
+    ' float a = 0.94 * mix(1.0, 0.55, uVoid);' +
     ' gl_FragColor = vec4(col, a); }'
   );
 
@@ -110,11 +153,11 @@
     HEADV + 'attribute vec3 aP; attribute float aS; uniform mat4 uMVP;' +
     'varying float vS;' +
     'void main(){ vec3 p = aP; p.y += sin(uTime*0.4 + aS*6.28)*0.18; p.x += cos(uTime*0.3 + aS*6.28)*0.18;' +
-    ' vec4 mv = uMVP * vec4(p,1.0); gl_PointSize = (2.0 + aS*3.0)*(1.0+uHot*0.8)*(3.4/max(0.5,-mv.w));' +
+    ' vec4 mv = uMVP * vec4(p,1.0); gl_PointSize = (1.6 + aS*2.2)*(1.0+uHot*0.8)*(3.4/max(0.5,-mv.w));' +
     ' vS = aS; gl_Position = mv; }',
     HEAD + PAL + '\nvarying float vS;' +
     'void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); if(d>0.5) discard;' +
-    ' float a = pow(1.0 - d*2.0, 3.0) * (0.18 + 0.30*vS) * mix(1.0,0.45,uVoid);' +
+    ' float a = pow(1.0 - d*2.0, 3.0) * (0.10 + 0.20*vS) * mix(1.0,0.40,uVoid);' +
     ' gl_FragColor = vec4(mix(palA(), palB(), vS), a); }'
   );
 
@@ -232,7 +275,7 @@
   }
 
   // جزيئات
-  var N = 420, pts = new Float32Array(N * 3), seeds = new Float32Array(N);
+  var N = 56, pts = new Float32Array(N * 3), seeds = new Float32Array(N);
   for (var k = 0; k < N; k++) {
     var rr = 2.2 + Math.random() * 7.5, th = Math.random() * 6.283, ph = Math.acos(2 * Math.random() - 1);
     pts[k * 3] = rr * Math.sin(ph) * Math.cos(th);
@@ -254,7 +297,7 @@
   var ptsB = buf(pts), seedB = buf(seeds);
 
   var U = {
-    uTime: 0, uHot: 0, uGroup: 0, uVoid: 0,
+    uTime: 0, uHot: 0, uGroup: 0, uVoid: 0, uOrbY: 0.410,
     res: [1, 1], mvp: null, model: null
   };
 
@@ -291,15 +334,18 @@
   }
 
   var lockQ = /[?&]q=high/.test(location.search);
-  var t = 0, last = 0, raf = null, running = false, frames = 0, fpsT = 0, quality = 2;
+  var DBG = (location.search.match(/dbg=(\w+)/) || [])[1] || '';
+  var t = 0, last = 0, raf = null, running = false, frames = 0, fpsT = 0, quality = DBG === 'bloom0' ? 1 : 2;
   function frame(now) {
     var dt = last ? Math.min((now - last) / 1000, 0.05) : 0.016;
     last = now; t += dt; U.uTime = t;
     U.uHot += ((S.state === 'talk' ? 1 : 0) - U.uHot) * 0.12;
     U.uGroup += ((S.state === 'group' ? 1 : 0) - U.uGroup) * 0.08;
     U.uVoid += ((S.state === 'void' ? 1 : 0) - U.uVoid) * 0.08;
+    U.uOrbY += ((S.orbY || 0.410) - U.uOrbY) * 0.10;
 
     var direct = !RT.half;
+    var RW = direct ? cv.width : RT.half.w, RH = direct ? cv.height : RT.half.h;
     gl.bindFramebuffer(gl.FRAMEBUFFER, direct ? null : RT.half.fb);
     gl.viewport(0, 0, direct ? cv.width : RT.half.w, direct ? cv.height : RT.half.h);
     gl.disable(gl.DEPTH_TEST);
@@ -308,7 +354,7 @@
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     // خلفية
-    gl.useProgram(bgP); common(bgP); set2(bgP, 'uRes', U.res[0], U.res[1]);
+    gl.useProgram(bgP); common(bgP); set2(bgP, 'uRes', RW, RH);
     attr(bgP, 'aP', quadB, 2);
     gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -316,30 +362,17 @@
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
 
-    var base = mul(U.proj, trans(0, 1.05, -6.2));
+    var view = trans(0, 1.05, -6.2);
+    var base = mul(U.proj, view);
     var model = mul(mul(trans(0, 0, 0), rotY(t * (0.30 + U.uHot * 0.6))), rotX(0.55 + t * 0.21));
-    var mvp = mul(base, mul(scale(0.54), model));
+    var mvp = mul(base, mul(scale(0.50), model));
 
-    // النواة
-    gl.useProgram(coreP); common(coreP);
-    setM(coreP, 'uMVP', mvp); setM(coreP, 'uM', mul(scale(0.54), model));
-    attr(coreP, 'aP', coreB, 3); attr(coreP, 'aN', coreNB, 3);
-    gl.drawArrays(gl.TRIANGLES, 0, ico.count);
-
-    // سلك
-    gl.useProgram(lineP); common(lineP);
-    var wm = mul(base, mul(scale(0.64), mul(model, rotY(-t * (0.18 + U.uHot * 0.4)))));
-    setM(lineP, 'uMVP', wm);
-    attr(lineP, 'aP', wireB, 3);
-    gl.drawArrays(gl.LINES, 0, wireVerts.length / 3);
-
-    // مدارات
-    for (var i = 0; i < 5; i++) {
-      var rm = mul(base, mul(scale(0.62), mul(rotZ(t * (0.05 + i * 0.02) * (1 + U.uHot * 2.2)), mul(rotX(Math.PI / 2 + (i - 2) * 0.22), rotY(i * 0.4)))));
-      setM(lineP, 'uMVP', rm);
-      attr(lineP, 'aP', ringB, 3);
-      gl.drawArrays(gl.LINES, i * 144, 144);
-    }
+    // النواة (screen-space plasma orb)
+    gl.useProgram(orbP); common(orbP); set2(orbP, 'uRes', RW, RH); setF(orbP, 'uOrbY', U.uOrbY);
+    attr(orbP, 'aP', quadB, 2);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
 
     // جزيئات
     gl.useProgram(ptsP); common(ptsP);
@@ -350,7 +383,7 @@
     if (!direct && RT.half && RT.q && RT.q2 && quality >= 2) {
       postPass(brightP, RT.q, RT.half.tex, null, RT.q.w, RT.q.h, function (p) {
         var l = gl.getUniformLocation(p, 'uTexel'); if (l) gl.uniform2f(l, 1 / RT.half.w, 1 / RT.half.h);
-        var t = gl.getUniformLocation(p, 'uThr'); if (t) gl.uniform1f(t, 0.62);
+        var t = gl.getUniformLocation(p, 'uThr'); if (t) gl.uniform1f(t, 0.74);
       });
       postPass(blurP, RT.q2, RT.q.tex, null, RT.q2.w, RT.q2.h, function (p) {
         var l = gl.getUniformLocation(p, 'uDir'); if (l) gl.uniform2f(l, 1.3 / RT.q.w, 0);
