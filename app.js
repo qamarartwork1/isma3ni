@@ -27,7 +27,7 @@
     ['screen-home', 'screen-room', 'name-input', 'create-btn', 'join-btn', 'code-input',
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
-     'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
+     'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time', 'dial', 'dial-freq',
      'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'web-field', 'room-world', 'hint', 'room-foot', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
@@ -971,6 +971,7 @@
   function openRoomScreen() {
     S.mode = 'room';
     if (el.hint) el.hint.classList.remove('show');
+    scanEnd();
     if (window.WORLD) window.WORLD.orbY = 0.600;
     el.screenHome.classList.remove('is-active');
     el.screenRoom.classList.add('is-active');
@@ -1102,6 +1103,10 @@
     }
     setTimeout(function () {
       if (!hintSeen('home')) hint('دوس على البلورة تفتح روم · والكود يدخلك لوحده', 7000);
+      setTimeout(function () {
+        if (S.mode !== 'home' || hintSeen('scan')) return;
+        hintDone('scan'); hint('اسحب على البلورة — تلف الموجة وتسمع نغمات', 6000);
+      }, 9000);
     }, 2400);
 
     el.createBtn.addEventListener('click', createRoom);
@@ -1157,6 +1162,7 @@
       if (navigator.share) navigator.share({ title: 'هل تسمعني', text: 'ادخل الغرفة بالكود ' + r.code, url: url }).catch(function () {});
       else toast('ابعت اللينك: ' + url, 5000);
     });
+    scanWire();
     el.notifyBtn.addEventListener('click', askNotify);
     el.vmBtn.addEventListener('click', toggleRec);
 
@@ -1226,11 +1232,99 @@
     if (reduce) { kill(); return; }
     setTimeout(function () {
       sp.classList.add('is-out');
-      setTimeout(kill, 700);
-    }, 950);
+      setTimeout(kill, 600);
+    }, 620);
   }
   if (document.readyState === 'complete') dismissSplash();
   else window.addEventListener('load', dismissSplash);
+
+
+  /* ---------- مسح الراديو: تلف بصباعك على العالم تلقط نطاق ---------- */
+  var SCAN = { on: false, armed: false, x0: 0, band: 0, ctx: null, master: null, filt: null, osc: null, noise: null, off: null };
+  var BANDS = [
+    { f: 74.0,  q: 1.1,  tone: 0,   cut: 320 },
+    { f: 86.5,  q: 1.8,  tone: 92,  cut: 520 },
+    { f: 99.2,  q: 2.8,  tone: 146, cut: 760 },
+    { f: 108.7, q: 3.8,  tone: 196, cut: 1050 },
+    { f: 118.4, q: 5.2,  tone: 261, cut: 1400 },
+    { f: 127.9, q: 7.0,  tone: 329, cut: 1850 },
+    { f: 139.3, q: 9.5,  tone: 392, cut: 2400 },
+    { f: 148.8, q: 12.0, tone: 523, cut: 3100 }
+  ];
+  var AR = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+  function arNum(n) { return String(n).replace(/[0-9]/g, function (d) { return AR[+d]; }); }
+  function arFreq(f) {
+    var w = Math.floor(f), d = Math.round((f - w) * 10);
+    return arNum(w) + '٫' + arNum(d);
+  }
+  function scanAudio() {
+    if (SCAN.ctx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var ctx = new AC();
+    var master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+    var filt = ctx.createBiquadFilter(); filt.type = 'bandpass'; filt.frequency.value = 320; filt.Q.value = 1.1;
+    filt.connect(master);
+    var len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * 0.5;
+    var noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true; noise.connect(filt); noise.start();
+    var osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.value = 92;
+    var og = ctx.createGain(); og.gain.value = 0.22; osc.connect(og); og.connect(master); osc.start();
+    SCAN.ctx = ctx; SCAN.master = master; SCAN.filt = filt; SCAN.osc = osc;
+  }
+  function scanApply(b) {
+    b = Math.max(0, Math.min(BANDS.length - 1, b));
+    SCAN.band = b;
+    var B = BANDS[b];
+    if (el.dialFreq) el.dialFreq.textContent = arFreq(B.f);
+    if (SCAN.filt) {
+      var now = SCAN.ctx.currentTime;
+      SCAN.filt.frequency.setTargetAtTime(B.cut, now, 0.06);
+      SCAN.filt.Q.setTargetAtTime(B.q, now, 0.06);
+      SCAN.osc.frequency.setTargetAtTime(B.tone || 60, now, 0.08);
+    }
+    if (window.WORLD) window.WORLD.band = b / (BANDS.length - 1);
+  }
+  function scanStart(e) {
+    scanAudio();
+    if (SCAN.ctx && SCAN.ctx.state === 'suspended') SCAN.ctx.resume();
+    SCAN.on = true; SCAN.armed = false; SCAN.x0 = e.clientX;
+    if (el.dial) el.dial.classList.add('is-on');
+    if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.16, SCAN.ctx.currentTime, 0.05);
+    scanApply(SCAN.band);
+  }
+  function scanMove(e) {
+    if (!SCAN.on) {
+      if (Math.abs(e.clientX - SCAN.x0) < 10) return;
+      SCAN.armed = true;
+    }
+    var w = Math.max(240, window.innerWidth);
+    var step = (e.clientX - SCAN.x0) / (w * 0.62);
+    scanApply(Math.round(SCAN.band + step * 4));
+  }
+  function scanEnd() {
+    if (!SCAN.on) return;
+    SCAN.on = false;
+    if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.02, SCAN.ctx.currentTime, 0.25);
+    clearTimeout(SCAN.off);
+    SCAN.off = setTimeout(function () {
+      if (el.dial) el.dial.classList.remove('is-on');
+      if (SCAN.master) SCAN.master.gain.setTargetAtTime(0, SCAN.ctx.currentTime, 0.2);
+    }, 1400);
+  }
+  function scanWire() {
+    var home = el.screenHome;
+    if (!home) return;
+    home.addEventListener('pointerdown', function (e) {
+      if (S.mode === 'room') return;
+      var t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.closest('button, a, input, label'))) return;
+      scanStart(e);
+    }, { passive: true });
+    window.addEventListener('pointermove', function (e) { if (SCAN.on) scanMove(e); }, { passive: true });
+    window.addEventListener('pointerup', scanEnd, { passive: true });
+    window.addEventListener('pointercancel', scanEnd, { passive: true });
+  }
 
   window.__hts = {
     S: S, active: active, enterRoom: enterRoom, leaveRoom: leaveRoom, switchRoom: switchRoom,
