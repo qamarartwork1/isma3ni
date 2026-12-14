@@ -85,7 +85,15 @@
 
     <p id="room-status" class="room-status" role="status">بنجهز…</p>
 
-    <ul id="members" class="members" aria-live="polite"></ul>
+    <div id="line-wrap" class="line-wrap">
+      <div id="line-track" class="line-track" aria-hidden="true">
+        <div class="line-glow"></div>
+        <div class="line-sweep"></div>
+        <div id="line-pulse" class="line-pulse"></div>
+        <div id="line-nodes" class="line-nodes"></div>
+      </div>
+      <ul id="members" class="members" aria-live="polite"></ul>
+    </div>
 
     <div class="stage">
       <div id="talker-line" class="talker-line" hidden>
