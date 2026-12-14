@@ -314,3 +314,24 @@ input::placeholder{color:var(--muted-2)}
 .waves span:nth-child(4n){animation-delay:.36s}
 .waves span:nth-child(5n){animation-delay:.48s}
 @keyframes eq{0%,100%{height:6px}50%{height:38px}}
+
+/* ---------------- الدايلر ---------------- */
+.dial-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 8px 2px}
+.dial-ch{font-size:12px;font-weight:900;letter-spacing:3px;color:#7fe9c6}
+.dial-state{font-size:11.5px;font-weight:800;color:var(--muted-2);letter-spacing:1px;text-transform:uppercase}
+.line-wrap.is-talking .dial-state{color:var(--accent)}
+.dial-ticks{
+  position:absolute;inset-inline:6px;top:50%;height:26px;transform:translateY(-50%);
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 1px,transparent 1px 11px);
+  mask-image:linear-gradient(180deg,transparent,#000 50%,transparent);
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 50%,transparent);
+  opacity:.5;pointer-events:none;
+}
+.line-track{height:64px}
+.node{width:34px;height:34px;border-radius:50%;background:#101c22;border:2px solid rgba(138,160,174,.35);
+  display:grid;place-items:center;font-size:13px;font-weight:900;color:#cfe6de;overflow:hidden}
+.node img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.node.on{border-color:rgba(43,255,176,.55)}
+.node.me{border-color:rgba(43,255,176,.75);background:#0c2b23}
+.node.talking{border-color:#eafff7;box-shadow:0 0 0 7px rgba(43,255,176,.16),0 0 22px rgba(43,255,176,.7)}
+.node .node-name{top:40px;font-size:10.5px;font-weight:800;color:#9db4c2}
