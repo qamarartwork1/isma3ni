@@ -147,6 +147,14 @@
 
   <!-- ================= شاشة الغرفة ================= -->
   <section id="screen-room" class="screen">
+  <div id="room-world" class="world room-world" aria-hidden="true">
+    <svg class="world-filaments" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
+      <path class="wf" d="M-20 640 Q 120 570 200 650 T 420 610"/>
+      <path class="wf" d="M-20 300 Q 100 235 210 320 T 420 275"/>
+      <path class="wf live" d="M-20 480 Q 140 425 240 505 T 420 465"/>
+      <path class="wf live slow" d="M-20 180 Q 150 120 250 200 T 420 160"/>
+    </svg>
+  </div>
     <header class="room-head">
       <button id="back-btn" class="icon-btn" type="button" aria-label="ارجع للغرف">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
@@ -178,6 +186,7 @@
               <feGaussianBlur stdDeviation="4"/>
             </filter>
           </defs>
+          <g id="web-field"></g>
           <g id="web-edges"></g>
           <g id="web-pulses"></g>
           <g id="web-nodes"></g>
@@ -232,5 +241,6 @@
 
 <script src="peerjs.min.js"></script>
 <script src="app.js"></script>
+  <p id="hint" class="hint" aria-live="polite"></p>
 </body>
 </html>
