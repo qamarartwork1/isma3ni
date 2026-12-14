@@ -292,6 +292,8 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 
 .room-foot{display:none;align-items:center;justify-content:center;gap:8px;padding:2px 0 6px;font-size:10px;letter-spacing:.04em;color:var(--ink-3)}
 .room-foot.is-weak{color:rgba(139,107,255,.78)}
+.room-foot .q:empty,.room-foot #budget:empty{display:none}
+.room-foot .q:empty + .sep,.room-foot #budget:empty{display:none}
 .room-foot.is-weak{display:flex}
 .q.warn{color:var(--warn)}
 .q.bad{color:#ff8080}
