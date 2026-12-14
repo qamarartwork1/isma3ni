@@ -780,9 +780,10 @@
         var d = document.createElement('span');
         d.className = 'node' + (p.me ? ' me' : '') + (p.on ? ' on' : '') + (r.talker === p.id ? ' talking' : '');
         d.style.left = pct + '%';
-        var col = PALETTE[i % PALETTE.length];
-        d.style.borderColor = col;
-        if (p.me) d.style.background = 'rgba(43,255,176,.18)';
+        var gem = document.createElement('span');
+        gem.className = 'gem';
+        gem.style.filter = 'drop-shadow(0 0 6px ' + PALETTE[i % PALETTE.length] + '55)';
+        d.appendChild(gem);
         var nm = document.createElement('span');
         nm.className = 'node-name';
         nm.textContent = p.me ? 'انت' : p.name;
@@ -998,6 +999,20 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  function dismissSplash() {
+    var sp = document.getElementById('splash');
+    if (!sp) return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var kill = function () { if (sp.parentNode) sp.parentNode.removeChild(sp); };
+    if (reduce) { kill(); return; }
+    setTimeout(function () {
+      sp.classList.add('is-out');
+      setTimeout(kill, 700);
+    }, 950);
+  }
+  if (document.readyState === 'complete') dismissSplash();
+  else window.addEventListener('load', dismissSplash);
 
   window.__hts = {
     S: S, active: active, enterRoom: enterRoom, leaveRoom: leaveRoom, switchRoom: switchRoom,
