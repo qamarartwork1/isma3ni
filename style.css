@@ -200,6 +200,75 @@ input::placeholder{color:var(--muted-2)}
 .q.warn{color:var(--warm)}
 .q.bad{color:var(--danger)}
 
+
+/* ---------------- الخط ---------------- */
+.line-wrap{display:flex;flex-direction:column;gap:10px}
+.line-track{
+  position:relative;height:44px;display:flex;align-items:center;
+  padding:0 6px;
+}
+.line-track::before{
+  content:"";position:absolute;inset-inline:6px;top:50%;height:2px;transform:translateY(-50%);
+  background:linear-gradient(90deg,rgba(43,227,166,.06),rgba(43,227,166,.45),rgba(43,227,166,.06));
+  border-radius:2px;transition:opacity .3s ease,filter .3s ease;
+}
+.line-wrap.is-empty .line-track::before{
+  background:repeating-linear-gradient(90deg,rgba(138,160,174,.35) 0 6px,transparent 6px 14px);
+  opacity:.55;
+}
+.line-glow{
+  position:absolute;inset-inline:6px;top:50%;height:16px;transform:translateY(-50%);
+  background:radial-gradient(closest-side,rgba(43,227,166,.22),transparent);
+  opacity:0;transition:opacity .4s ease;pointer-events:none;
+}
+.line-wrap.is-live .line-glow{opacity:1;animation:breathe 3.4s ease-in-out infinite}
+.line-wrap.is-talking .line-glow{opacity:1;animation:none;background:radial-gradient(closest-side,rgba(43,227,166,.4),transparent)}
+@keyframes breathe{0%,100%{opacity:.45}50%{opacity:.95}}
+
+.line-sweep{
+  position:absolute;inset-inline:6px;top:50%;height:2px;transform:translateY(-50%);
+  background:linear-gradient(90deg,transparent,rgba(190,255,235,.95),transparent);
+  background-size:40% 100%;background-repeat:no-repeat;background-position:-40% 0;
+  opacity:0;pointer-events:none;border-radius:2px;
+}
+.line-wrap.is-talking .line-sweep{opacity:1;animation:sweep 1.15s linear infinite}
+@keyframes sweep{0%{background-position:-40% 0}100%{background-position:140% 0}}
+
+.line-wrap.is-weak .line-track::before{
+  background:repeating-linear-gradient(90deg,rgba(255,182,72,.55) 0 9px,transparent 9px 16px);
+  animation:fray .6s steps(2) infinite;
+}
+@keyframes fray{0%{transform:translateY(-50%) translateX(0)}50%{transform:translateY(-50%) translateX(1.5px)}100%{transform:translateY(-50%) translateX(0)}}
+
+.line-nodes{position:absolute;inset-inline:6px;top:50%;height:0}
+.node{
+  position:absolute;top:0;transform:translate(-50%,-50%);
+  width:12px;height:12px;border-radius:50%;background:#1c2b33;border:1.5px solid rgba(138,160,174,.5);
+  transition:background .2s ease,border-color .2s ease,box-shadow .25s ease,transform .2s ease;
+}
+.node.me{border-color:rgba(43,227,166,.7);background:#0f2a24}
+.node.on{background:#1f6f5c;border-color:rgba(43,227,166,.8)}
+.node.talking{background:var(--accent);border-color:#dffff3;box-shadow:0 0 0 6px rgba(43,227,166,.18),0 0 18px rgba(43,227,166,.65);transform:translate(-50%,-50%) scale(1.25)}
+.node .node-name{
+  position:absolute;top:20px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  font-size:11px;color:var(--muted);font-weight:600;
+}
+.node.talking .node-name{color:#dffff3}
+
+
+.line-pulse{
+  position:absolute;top:50%;width:9px;height:9px;border-radius:50%;
+  background:#eafff7;box-shadow:0 0 14px 3px rgba(43,227,166,.85);
+  left:var(--from,50%);transform:translate(-50%,-50%);opacity:0;pointer-events:none;
+}
+.line-wrap.is-talking .line-pulse{animation:pulse-run 1.6s cubic-bezier(.4,0,.5,1) infinite}
+@keyframes pulse-run{
+  0%{left:var(--from,50%);opacity:0;transform:translate(-50%,-50%) scale(.7)}
+  12%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  70%{opacity:.9}
+  100%{left:var(--to,50%);opacity:0;transform:translate(-50%,-50%) scale(.85)}
+}
+
 /* toast */
 .toast{
   position:fixed;inset-inline:0;bottom:calc(20px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:88vw;
@@ -219,3 +288,6 @@ input::placeholder{color:var(--muted-2)}
 }
 
 .copyright{margin:2px 0 0;text-align:center;font-size:10.5px;line-height:1.6;color:#4a5d6a}
+
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.members{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
