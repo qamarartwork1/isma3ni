@@ -314,3 +314,6 @@ input::placeholder{color:var(--muted-2)}
 
 .waves{display:flex;align-items:flex-end;justify-content:center;gap:4px;height:44px;margin-top:auto;opacity:.5;transition:opacity .3s ease}
 .stage.is-talking @keyframes eq{0%,100%{height:6px}50%{height:38px}}
+
+
+.ptt.is-dead{opacity:.45;filter:grayscale(.5)}
