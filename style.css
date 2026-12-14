@@ -82,7 +82,7 @@ body{
   color:var(--ink-1);text-shadow:0 0 26px rgba(59,240,176,.22);
 }
 .brand-sub{
-  margin:10px 0 0;font-size:var(--fs-l);font-weight:600;letter-spacing:var(--tr-l);
+  margin:10px 0 0;font-size:var(--fs-l);font-weight:600;letter-spacing:normal;
   color:var(--ink-3);text-transform:none;
 }
 
@@ -92,7 +92,7 @@ body{
 /* التحكم: خط واحد */
 .card{display:flex;flex-direction:column;gap:18px;padding:0 0 4px}
 .field{display:flex;flex-direction:column;gap:8px}
-.field-label{font-size:var(--fs-l);font-weight:600;letter-spacing:var(--tr-l);color:var(--ink-3)}
+.field-label{font-size:var(--fs-l);font-weight:600;letter-spacing:normal;color:var(--ink-3)}
 
 input[type=text]{
   -webkit-appearance:none;appearance:none;
@@ -135,7 +135,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 
 /* الرومات */
 .rooms{display:flex;flex-direction:column;gap:2px;margin-top:22px;max-height:22vh;overflow:auto;-webkit-overflow-scrolling:touch}
-.section-title{margin:0 0 6px;font-size:var(--fs-l);font-weight:600;letter-spacing:var(--tr-l);color:var(--ink-3)}
+.section-title{margin:0 0 6px;font-size:var(--fs-l);font-weight:600;letter-spacing:normal;color:var(--ink-3)}
 .rooms-empty{margin:0;font-size:12.5px;color:var(--ink-3);line-height:1.6}
 .rooms-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .room-row{display:flex;align-items:center;border-bottom:1px solid var(--hair)}
@@ -146,7 +146,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .room-code{font-size:15px;font-weight:700;letter-spacing:.2em;color:var(--ink-1)}
 .room-sub{font-size:11.5px;color:var(--ink-3)}
 .room-row.is-active .room-code{color:var(--mint)}
-.badge{font-size:10px;font-weight:700;color:var(--mint);letter-spacing:.08em}
+.badge{font-size:10px;font-weight:700;color:var(--mint);letter-spacing:normal}
 .room-x{background:none;border:0;color:var(--ink-3);font-size:14px;padding:10px 6px;cursor:pointer}
 
 .facts{display:none}
@@ -175,7 +175,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 
 .room-status{
   margin:10px 0 0;text-align:center;font-size:var(--fs-l);font-weight:600;
-  letter-spacing:var(--tr-l);color:var(--ink-3);min-height:14px;
+  letter-spacing:normal;color:var(--ink-3);min-height:14px;
   display:flex;align-items:center;justify-content:center;gap:7px;
   transition:color var(--t-mid) var(--ease);
 }
@@ -218,7 +218,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .members{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:86vw}
 .members:empty{display:none}
 .pill{
-  font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--ink-2);
+  font-size:12px;font-weight:600;letter-spacing:normal;color:var(--ink-2);
   border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);
   padding:5px 12px;border-radius:999px;white-space:nowrap;
   transition:color var(--t-mid) var(--ease),background var(--t-mid) var(--ease),border-color var(--t-mid) var(--ease);
@@ -229,7 +229,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .stage{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;padding:0 0 4px}
 .talker-line{
   display:flex;align-items:center;gap:8px;margin:0;
-  font-size:var(--fs-l);font-weight:600;letter-spacing:var(--tr-l);color:var(--mint);
+  font-size:var(--fs-l);font-weight:600;letter-spacing:normal;color:var(--mint);
 }
 .dot{width:5px;height:5px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px rgba(59,240,176,.9)}
 .dot.live{animation:dotPulse 1.6s var(--ease) infinite}
@@ -258,7 +258,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .ptt.is-locked .ptt-icon{color:var(--ink-3)}
 .ptt.is-dead{opacity:.4}
 .ptt-ring{display:none}
-.ptt-hint{margin:0;font-size:var(--fs-l);letter-spacing:var(--tr-l);color:var(--ink-3);font-weight:500}
+.ptt-hint{margin:0;font-size:var(--fs-l);letter-spacing:normal;color:var(--ink-3);font-weight:500}
 
 .vm-row{display:flex;align-items:center;gap:10px;min-height:0}
 .vm-line{font-size:11.5px;color:var(--ink-2)}
@@ -274,7 +274,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
   background:none;border:0;margin:0;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;
   min-height:52px;padding:6px 0;
-  font:inherit;font-size:10px;font-weight:600;letter-spacing:.06em;color:var(--ink-3);
+  font:inherit;font-size:10px;font-weight:600;letter-spacing:normal;color:var(--ink-3);
   transition:color var(--t-fast) var(--ease),opacity var(--t-fast) var(--ease);
 }
 .link-btn span{white-space:nowrap}
@@ -289,9 +289,9 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .link-btn.is-on svg{opacity:1}
 .link-btn.is-armed{color:var(--warn)}
 .link-btn.is-armed svg{opacity:1}
-.vm-time{font-size:10.5px;color:var(--ink-3);letter-spacing:.04em}
+.vm-time{font-size:10.5px;color:var(--ink-3);letter-spacing:normal}
 
-.room-foot{display:none;align-items:center;justify-content:center;gap:8px;padding:2px 0 6px;font-size:10px;letter-spacing:.04em;color:var(--ink-3)}
+.room-foot{display:none;align-items:center;justify-content:center;gap:8px;padding:2px 0 6px;font-size:10px;letter-spacing:normal;color:var(--ink-3)}
 .room-foot.is-weak{color:rgba(139,107,255,.78)}
 .room-foot .q:empty,.room-foot #budget:empty{display:none}
 .room-foot .q:empty + .sep,.room-foot #budget:empty{display:none}
@@ -311,12 +311,23 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 }
 #splash.is-out{opacity:0;pointer-events:none}
 .splash-bg{position:absolute;inset:0;background:radial-gradient(58% 40% at 50% 44%,rgba(139,107,255,.14),transparent 72%)}
-.splash-knot{width:min(58vw,230px);height:auto;animation:rise var(--t-slow) var(--ease) both}
+.splash-mark{display:flex;align-items:center;justify-content:center;height:54px;animation:rise var(--t-slow) var(--ease) both}
+.splash-mark .brand-gem{width:52px;height:52px;border-radius:6px;box-shadow:0 0 34px rgba(59,240,176,.55),0 0 70px rgba(139,107,255,.30)}
 .splash-title{
   margin:0;font-size:26px;font-weight:800;letter-spacing:-.3px;color:var(--ink-1);
   text-shadow:0 0 30px rgba(59,240,176,.25);animation:rise var(--t-slow) var(--ease) 120ms both;
 }
 .splash-net{display:none}
+
+.dial{
+  margin:-8px 0 16px;display:flex;align-items:baseline;justify-content:center;gap:6px;
+  font-size:12px;font-weight:600;color:var(--mint);opacity:0;
+  transition:opacity var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
+  font-variant-numeric:tabular-nums;pointer-events:none;
+}
+.dial.is-on{opacity:.92}
+.dial-u{font-size:9.5px;font-weight:500;color:var(--ink-3)}
+#dial-freq{direction:ltr;unicode-bidi:isolate}
 
 /* ============================================================
    تلميح أول مرة + التوست
