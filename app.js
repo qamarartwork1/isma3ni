@@ -733,6 +733,7 @@
 
   // ---------- الواجهة ----------
   function renderHome() {
+    if (window.WORLD && window.WORLD.set) window.WORLD.set('idle', 0.5, 0.30);
     if (!el.roomsList) return;
     var codes = Array.from(S.rooms.keys());
     el.roomsEmpty.hidden = codes.length > 0;
@@ -922,6 +923,9 @@
       el.lineWrap.classList.toggle('is-live', r.members.size > 0 && !r.talker);
       el.lineWrap.classList.toggle('is-talking', !!r.talker);
       el.lineWrap.classList.toggle('is-collective', r.members.size + 1 >= 3);
+      if (window.WORLD && window.WORLD.set) {
+        window.WORLD.set(r.talker ? 'talk' : (r.members.size + 1 >= 3 ? 'group' : (r.weak ? 'void' : 'idle')), 0.5, 0.30);
+      }
       if (el.roomWorld) {
         el.roomWorld.classList.toggle('state-transmit', !!r.talker);
         el.roomWorld.classList.toggle('state-collective', r.members.size + 1 >= 3 && !r.talker);
