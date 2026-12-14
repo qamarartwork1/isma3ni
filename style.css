@@ -315,3 +315,64 @@ input::placeholder{color:var(--muted-2)}
 .gem-anim.d2{animation-delay:.9s}
 .gem-anim.d3{animation-delay:1.35s}
 @keyframes gemPulse{0%,100%{opacity:.55}50%{opacity:1;filter:drop-shadow(0 0 8px rgba(200,240,255,.9))}}
+
+/* ===== THE ORIGIN — عالم خلف المدخل ===== */
+#screen-home{position:relative;overflow:hidden;isolation:isolate}
+#screen-home > *:not(.world){position:relative;z-index:1}
+.world{
+  position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+  background:
+    radial-gradient(62% 42% at 18% 10%, rgba(122,92,255,.30), rgba(0,0,0,0) 70%),
+    radial-gradient(58% 40% at 90% 32%, rgba(0,226,255,.20), rgba(0,0,0,0) 72%),
+    radial-gradient(74% 42% at 44% 98%, rgba(255,72,198,.15), rgba(0,0,0,0) 74%),
+    radial-gradient(50% 34% at 70% 62%, rgba(120,255,215,.10), rgba(0,0,0,0) 76%);
+  animation:worldBreath 26s ease-in-out infinite alternate;
+}
+@keyframes worldBreath{from{filter:hue-rotate(0deg) saturate(1)}to{filter:hue-rotate(-18deg) saturate(1.15)}}
+
+.world-filaments{position:absolute;inset:0;width:100%;height:100%}
+.wf{fill:none;stroke:url(#wfGrad);stroke-width:.85;opacity:.22;stroke-linecap:round}
+.wf.live{stroke-dasharray:16 240;animation:flow 9s linear infinite;opacity:.6}
+.wf.live.slow{animation-duration:13s;animation-delay:-4s}
+@keyframes flow{to{stroke-dashoffset:-256}}
+
+.world-core{position:absolute;left:50%;top:62%;width:min(90vw,380px);height:min(90vw,380px);transform:translate(-50%,-50%);opacity:.26}
+.core-knot{width:100%;height:100%;animation:coreSpin 54s linear infinite}
+@keyframes coreSpin{to{transform:rotate(360deg)}}
+
+/* البوابة */
+.gate{position:relative;margin-top:14px}
+.gate-sockets{display:flex;gap:14px;justify-content:center;align-items:center;margin-bottom:10px;height:18px}
+.gate-sockets i{
+  width:11px;height:11px;transform:rotate(45deg);border-radius:2px;
+  border:1px solid rgba(150,225,255,.22);background:rgba(120,200,255,.04);
+  transition:background .25s ease,border-color .25s ease,box-shadow .25s ease;
+}
+#gate[data-len="1"] .gate-sockets i:nth-child(1),
+#gate[data-len="2"] .gate-sockets i:nth-child(-n+2),
+#gate[data-len="3"] .gate-sockets i:nth-child(-n+3),
+#gate[data-len="4"] .gate-sockets i:nth-child(-n+4){
+  background:rgba(160,240,255,.85);border-color:rgba(220,250,255,.9);
+  box-shadow:0 0 12px rgba(150,235,255,.75),0 0 26px rgba(120,180,255,.45);
+}
+#gate[data-len="4"] .code-input{border-color:rgba(180,245,255,.55);box-shadow:0 0 22px rgba(120,220,255,.28),inset 0 0 18px rgba(90,200,255,.12)}
+
+/* المدخل نفسه: زجاج بلازما مش كارت */
+#screen-home .card{background:none;border:0;box-shadow:none;backdrop-filter:none;padding:6px 0 0}
+#screen-home .field input{
+  background:rgba(8,20,26,.55);border:1px solid rgba(130,215,245,.16);
+  box-shadow:inset 0 0 22px rgba(80,190,255,.08);
+}
+#screen-home .field input:focus{border-color:rgba(150,235,255,.45);box-shadow:0 0 22px rgba(110,220,255,.22),inset 0 0 20px rgba(90,200,255,.12)}
+#screen-home .or span{background:none;color:#7fa6b8}
+#screen-home .or::before,#screen-home .or::after{background:linear-gradient(90deg,transparent,rgba(150,230,255,.25),transparent)}
+.card{position:relative}
+#create-btn{
+  background:radial-gradient(120% 140% at 50% 0%,rgba(120,255,215,.95),rgba(24,200,160,.9) 55%,rgba(12,120,110,.92));
+  box-shadow:0 0 30px rgba(60,240,190,.28),0 0 70px rgba(80,180,255,.16),inset 0 1px 0 rgba(255,255,255,.4);
+  border:1px solid rgba(200,255,240,.35);
+}
+
+@media (prefers-reduced-motion:reduce){
+  .core-knot,.wf.live,.world{animation:none!important}
+}
