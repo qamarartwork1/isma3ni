@@ -138,10 +138,22 @@
 
     <div id="line-wrap" class="line-wrap">
       <div id="line-track" class="line-track" aria-hidden="true">
-        <div class="line-glow"></div>
-        <div class="line-sweep"></div>
-        <div id="line-pulse" class="line-pulse"></div>
-        <div id="line-nodes" class="line-nodes"></div>
+        <svg id="line-web" class="line-web" viewBox="0 0 320 170" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient id="gGems" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="34%" stop-color="#d3f0ff"/>
+              <stop offset="70%" stop-color="#e8d8ff"/>
+              <stop offset="100%" stop-color="#9dffe4"/>
+            </linearGradient>
+            <filter id="gGlow" x="-150%" y="-150%" width="400%" height="400%">
+              <feGaussianBlur stdDeviation="4"/>
+            </filter>
+          </defs>
+          <g id="web-edges"></g>
+          <g id="web-pulses"></g>
+          <g id="web-nodes"></g>
+        </svg>
       </div>
       <p id="line-caption" class="line-caption"></p>
       <ul id="members" class="members" aria-live="polite"></ul>
