@@ -106,7 +106,8 @@ input[type=text]:focus{border-bottom-color:rgba(59,240,176,.55)}
 input::placeholder{color:var(--ink-3);font-weight:500}
 input[type=text]::selection{background:rgba(59,240,176,.25)}
 
-.gate{display:flex;align-items:center;gap:14px}
+.gate .field-label{display:block;margin:0 0 4px}
+.gate{display:flex;flex-direction:column;align-items:stretch;gap:0}
 .gate-sockets{display:none}
 .gate-sockets i{
   width:9px;height:9px;transform:rotate(45deg);
@@ -126,7 +127,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
   padding-inline-start:0 !important;text-transform:uppercase;
   text-indent:.42em;
 }
-.code-input::placeholder{letter-spacing:.34em;font-weight:400;color:rgba(255,255,255,.22)}
+.code-input::placeholder{letter-spacing:.34em;font-weight:400;color:rgba(255,255,255,.30)}
 
 .btn{display:none}
 
