@@ -240,6 +240,14 @@ input::placeholder{color:var(--muted-2)}
 .web-gem.talking .gem-label{fill:#e2fff6}
 .web-pulse{fill:#eafff7;filter:drop-shadow(0 0 6px rgba(43,227,166,.95))}
 
+/* ---------------- الحقل ---------------- */
+.web-aura{fill:none;stroke:rgba(123,214,255,.12);stroke-width:1;transition:stroke .5s ease}
+.web-aura.collective{stroke:rgba(183,166,255,.22);stroke-dasharray:2 9}
+.web-aura.collective.far{stroke:rgba(183,166,255,.12);stroke-dasharray:1 12}
+.web-burst{fill:none;stroke:rgba(120,255,215,.5);stroke-width:1.3}
+.line-wrap.is-talking .line-web{filter:drop-shadow(0 0 10px rgba(43,227,166,.16))}
+.line-wrap.is-collective .line-caption{color:rgba(183,166,255,.75)}
+
 .line-caption{margin:10px 0 0;text-align:center;font-size:11.5px;color:var(--muted-2);line-height:1.5}
 
 .room-quiet{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px;padding:4px 0 2px}
@@ -316,6 +324,20 @@ input::placeholder{color:var(--muted-2)}
 .gem-anim.d3{animation-delay:1.35s}
 @keyframes gemPulse{0%,100%{opacity:.55}50%{opacity:1;filter:drop-shadow(0 0 8px rgba(200,240,255,.9))}}
 
+/* ===== THE NEXUS — عالم خلف الغرفة ===== */
+#screen-room{position:relative;overflow:hidden;isolation:isolate}
+#screen-room > *:not(.world){position:relative;z-index:1}
+.room-world{
+  background:
+    radial-gradient(58% 34% at 14% 6%, rgba(122,92,255,.20), rgba(0,0,0,0) 72%),
+    radial-gradient(60% 32% at 92% 22%, rgba(0,226,255,.14), rgba(0,0,0,0) 74%),
+    radial-gradient(72% 34% at 50% 100%, rgba(255,72,198,.10), rgba(0,0,0,0) 76%);
+  transition:filter 1.4s ease;
+}
+.room-world.state-transmit{filter:hue-rotate(-38deg) saturate(1.35) brightness(1.12)}
+.room-world.state-collective{filter:hue-rotate(28deg) saturate(1.2)}
+.room-world.state-void{filter:grayscale(.55) brightness(.6)}
+
 /* ===== THE ORIGIN — عالم خلف المدخل ===== */
 #screen-home{position:relative;overflow:hidden;isolation:isolate}
 #screen-home > *:not(.world){position:relative;z-index:1}
@@ -376,3 +398,93 @@ input::placeholder{color:var(--muted-2)}
 @media (prefers-reduced-motion:reduce){
   .core-knot,.wf.live,.world{animation:none!important}
 }
+
+/* ============================================================
+   البلازما: مفيش صناديق ولا حدود ولا أزرار — العالم هو الواجهة
+   ============================================================ */
+:root{--glow:rgba(43,255,176,.55);--glow2:rgba(150,120,255,.45)}
+
+/* أي زر مقفول بيختفي خالص — الفعل بقى على البلازما نفسها */
+.gone{display:none !important}
+
+/* المدخلات: خيط ضوء تحت النص، مفيش صندوق */
+input[type=text],.code-input{
+  background:transparent !important;border:0 !important;border-radius:0 !important;box-shadow:none !important;
+  padding:12px 2px !important;
+  background-image:linear-gradient(90deg,rgba(43,255,176,0),rgba(43,255,176,.6),rgba(150,120,255,.5),rgba(43,255,176,0)) !important;
+  background-repeat:no-repeat !important;background-position:bottom !important;background-size:100% 1px !important;
+  text-shadow:0 0 20px rgba(43,255,176,.30);
+  transition:background-size .45s ease,text-shadow .45s ease;
+}
+input[type=text]:focus,.code-input:focus{background-size:100% 2px !important;text-shadow:0 0 30px rgba(43,255,176,.6)}
+input::placeholder{color:rgba(150,180,195,.45)}
+
+/* الكارت: مفيش كارت */
+.card{background:none !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;padding:0 !important}
+
+/* زر الفتح/الدخول: كلمة ضوء مفيش شكل */
+.btn{background:none !important;border:0 !important;border-radius:0 !important;box-shadow:none !important}
+.btn-primary,.btn-ghost{
+  color:#d6fff2 !important;padding:10px 6px !important;animation:none !important;
+  text-shadow:0 0 22px rgba(43,255,176,.85),0 0 54px rgba(150,120,255,.55);
+}
+.btn-note{opacity:.45}
+
+/* الفاصل: خيط */
+.or{color:rgba(150,180,195,.5)}
+.or::before,.or::after{background:linear-gradient(90deg,rgba(43,255,176,0),rgba(43,255,176,.45),rgba(43,255,176,0)) !important;height:1px}
+
+/* الغرف: سطور ضوء مش كروت */
+.room-row{gap:0}
+.room-open{
+  background:none !important;border:0 !important;border-radius:0 !important;
+  padding:12px 2px !important;
+  border-bottom:1px solid rgba(120,200,220,.10) !important;
+  text-shadow:0 0 18px rgba(43,255,176,.25);
+}
+.room-row.is-active .room-open{border-bottom-color:rgba(43,255,176,.55) !important}
+.room-code{color:#e6fff7 !important;text-shadow:0 0 20px rgba(43,255,176,.6)}
+.room-x{background:none !important;border:0 !important;color:rgba(150,180,195,.55) !important}
+.badge{background:none !important;color:#7dffcf !important;text-shadow:0 0 14px rgba(43,255,176,.9);min-width:0;height:auto;border-radius:0;padding:0 2px}
+
+/* الرأس: رموز ضوء */
+.icon-btn{background:none !important;border:0 !important;border-radius:0 !important;color:rgba(190,225,235,.75) !important;text-shadow:0 0 18px rgba(43,255,176,.35)}
+.code-chip{background:none !important;border:0 !important;border-radius:0 !important;box-shadow:none !important}
+.code-chip .code-value,.code-value{text-shadow:0 0 24px rgba(43,255,176,.65),0 0 60px rgba(150,120,255,.35)}
+
+/* زر الكلام: حقل بلازما، مفيش دايرة مرسومة */
+.ptt{
+  background:radial-gradient(circle at 50% 46%,rgba(43,255,176,.16),rgba(43,255,176,.05) 42%,rgba(0,0,0,0) 68%) !important;
+  border:0 !important;border-radius:0 !important;box-shadow:none !important;
+  filter:drop-shadow(0 0 26px rgba(43,255,176,.18));
+  transition:filter .35s ease,transform .18s ease;
+}
+.ptt::before{
+  content:"";position:absolute;inset:6%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 50% 48%,rgba(43,255,176,.22),rgba(150,120,255,.10) 46%,rgba(0,0,0,0) 70%);
+  filter:blur(10px);opacity:.55;transition:opacity .4s ease,transform .4s ease;
+}
+.ptt.is-talking{
+  background:radial-gradient(circle at 50% 46%,rgba(43,255,176,.42),rgba(43,255,176,.14) 40%,rgba(0,0,0,0) 70%) !important;
+  transform:scale(1.01) !important;
+  filter:drop-shadow(0 0 44px rgba(43,255,176,.55));
+}
+.ptt.is-talking::before{opacity:1;transform:scale(1.06);background:radial-gradient(circle at 50% 48%,rgba(190,255,235,.55),rgba(43,255,176,.22) 40%,rgba(0,0,0,0) 72%)}
+.ptt.is-talking .ptt-icon,.ptt.is-talking .ptt-label{color:#eafff8 !important}
+.ptt-ring{display:none !important}
+.ptt-label{text-shadow:0 0 24px rgba(43,255,176,.7);color:#d8fff2}
+
+/* روابط صغيرة: كلام ضوء */
+.link-btn{background:none !important;border:0 !important;text-decoration:none !important;color:rgba(160,200,215,.55) !important}
+.link-btn.is-armed{color:#ffb648 !important}
+.talker-line{background:none !important;border:0 !important}
+
+/* تلميح أول مرة */
+.hint{
+  position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  z-index:60;pointer-events:none;margin:0;max-width:86vw;text-align:center;
+  font-size:13px;font-weight:700;color:#c8fff0;line-height:1.6;
+  text-shadow:0 0 18px rgba(43,255,176,.8),0 0 44px rgba(150,120,255,.5);
+  opacity:0;transition:opacity .8s ease;
+}
+.hint.show{opacity:1}
