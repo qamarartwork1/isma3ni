@@ -1,3 +1,4 @@
+<!-- © 2026 أحمد قمر — كل الحقوق محفوظة. ممنوع النسخ أو التعديل أو إعادة التوزيع من غير إذن مكتوب. الترخيص التجاري: qamarartwork@gmail.com -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -5,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>هل تسمعني</title>
 <meta name="description" content="هل تسمعني — خط صوت مباشر بين تليفونين أو أكتر، بالكود، بدون تسجيل.">
-<meta name="theme-color" content="#0a0e12">
+<meta name="theme-color" content="#080d11">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -19,57 +20,70 @@
 
 <main id="app">
 
+  <!-- ================= الشاشة الأولى ================= -->
   <section id="screen-home" class="screen is-active">
-    <div class="brand">
+    <header class="brand">
       <div class="brand-mark" aria-hidden="true">
         <span></span><span></span><span></span><span></span><span></span>
       </div>
       <h1>هل تسمعني</h1>
-      <p class="brand-sub">خط صوت بين تليفونين أو أكتر. واحد يعمل غرفة ويطلع كود، الباقي يدخلوا بالكود، وتتكلموا بالدور.</p>
-    </div>
+      <p class="brand-sub">خط مفتوح بين تليفوناتك. واحد يفتح غرفة ويطلع ٤ حروف، والباقي يدخلوا بيها — وتتكلموا بالدور زي اللاسلكي.</p>
+    </header>
 
     <div class="card">
       <label class="field">
-        <span>اسمك في الغرفة</span>
-        <input id="name-input" type="text" maxlength="14" placeholder="مثلاً: أحمد" autocomplete="given-name" enterkeyhint="done">
+        <span class="field-label">اسمك اللي هيبان للباقي</span>
+        <input id="name-input" type="text" maxlength="14" placeholder="زي ما تحب ينادوك" autocomplete="given-name" enterkeyhint="done">
       </label>
 
       <button id="create-btn" class="btn btn-primary" type="button">
-        <span class="btn-title">اعمل غرفة</span>
-        <span class="btn-note">هتطلعلك ٤ حروف تبعتهم للباقي</span>
+        <span class="btn-title">افتح غرفة</span>
+        <span class="btn-note">هتطلعلك ٤ حروف تبعتها لصحابك</span>
       </button>
 
-      <div class="or"><span>أو</span></div>
+      <div class="or"><span>أو معاك كود؟</span></div>
 
       <div class="join-row">
         <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="4"
-               placeholder="الكود" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go">
-        <button id="join-btn" class="btn btn-ghost" type="button">ادخل بالكود</button>
+               placeholder="····" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="كود الغرفة">
+        <button id="join-btn" class="btn btn-ghost" type="button">يلا ندخل</button>
       </div>
+      <p id="home-msg" class="msg" role="status"></p>
     </div>
 
-    <ul class="facts">
-      <li><b>مجاني</b> وبدون تسجيل ولا أرقام.</li>
-      <li>الصوت بيعدّي <b>مباشرة بين التليفونات</b>، مش على سيرفر.</li>
-      <li>وقت السكوت مش بيسحب نت تقريباً.</li>
-      <li>افتح اللينك مرة واحدة وزوّده على الشاشة الرئيسية، وبعدها يشتغل من غير تحميل.</li>
-    </ul>
+    <section class="rooms">
+      <h2 class="section-title">غرفك المفتوحة</h2>
+      <p id="rooms-empty" class="rooms-empty">لسه مفيش غرف. افتح غرفة أو ادخل بكود — وهتفضل مستنياك هنا.</p>
+      <ul id="rooms-list" class="rooms-list"></ul>
+    </section>
 
-    <button id="install-btn" class="install" type="button" hidden>زوّده على الشاشة الرئيسية</button>
-    <p id="home-msg" class="msg" role="status"></p>
+    <button id="install-btn" class="install" type="button" hidden>حطّها على الشاشة الرئيسية</button>
+
+    <ul class="facts">
+      <li>الصوت رايح جاي <b>بين التليفونات مباشرة</b> — مش عدّي على سيرفر.</li>
+      <li>وانت ساكت؟ مش بيسحب نت.</li>
+      <li>مجاني، من غير حساب ولا رقم.</li>
+    </ul>
   </section>
 
+  <!-- ================= شاشة الغرفة ================= -->
   <section id="screen-room" class="screen">
     <header class="room-head">
-      <button id="leave-btn" class="icon-btn" type="button" aria-label="اخرج من الغرفة">✕</button>
-      <button id="code-chip" class="code-chip" type="button" title="انسخ الكود">
-        <span class="code-label">الكود</span>
-        <span id="code-value" class="code-value">····</span>
+      <button id="back-btn" class="icon-btn" type="button" aria-label="ارجع للغرف">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button id="share-btn" class="icon-btn" type="button" aria-label="ابعت اللينك">↗</button>
+      <div class="room-id">
+        <span id="room-title" class="room-title">غرفة</span>
+        <button id="code-chip" class="code-chip" type="button" title="انسخ كود الغرفة">
+          <span id="code-value" class="code-value">····</span>
+        </button>
+      </div>
+      <button id="share-btn" class="icon-btn" type="button" aria-label="ابعت اللينك">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M8 8l4-4 4 4M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+      </button>
     </header>
 
-    <p id="room-status" class="room-status" role="status">بنتصل…</p>
+    <p id="room-status" class="room-status" role="status">بنجهز…</p>
 
     <ul id="members" class="members" aria-live="polite"></ul>
 
@@ -78,11 +92,11 @@
         <span class="dot live"></span><span id="talker-name">—</span> بيتكلم
       </div>
 
-      <button id="ptt" class="ptt" type="button" disabled>
+      <button id="ptt" class="ptt" type="button" aria-label="دوس واتكلم">
         <span class="ptt-ring" aria-hidden="true"></span>
         <span class="ptt-inner">
           <span class="ptt-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <rect x="9" y="2" width="6" height="11" rx="3"></rect>
               <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"></path>
             </svg>
@@ -91,14 +105,24 @@
         </span>
       </button>
 
-      <p class="ptt-hint">دوس واتكلم، سيب تسمع. الصوت عندك مقفول طول ما حد تاني بيتكلم.</p>
+      <p class="ptt-hint">دوس واتكلم، سيب تسمع. وانت مش بتتكلم، مايكك مقفول.</p>
+
+      <div id="vm-line" class="vm-line" hidden></div>
+    </div>
+
+    <div class="room-actions">
+      <button id="notify-btn" class="pill" type="button">نبّهني لما حد يتكلم</button>
+      <button id="vm-btn" class="pill pill-rec" type="button">ابعت رسالة</button>
+      <span id="vm-time" class="vm-time"></span>
+      <button id="leave-btn" class="pill pill-danger" type="button">اقفل الغرفة</button>
     </div>
 
     <footer class="room-foot">
-      <span id="quality">—</span>
+      <span id="quality" class="q">—</span>
       <span class="sep">•</span>
       <span id="budget">—</span>
     </footer>
+    <p class="copyright">© 2026 أحمد قمر — كل الحقوق محفوظة. للترخيص التجاري: qamarartwork@gmail.com</p>
   </section>
 
 </main>
