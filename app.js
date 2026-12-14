@@ -189,6 +189,7 @@
     return {
       code: code, name: name || '', myId: 'htsm' + randCode(8),
       role: 'guest', peer: null, isDir: false, hostConn: null, hostRetry: 0, hostTimer: null, connectTimer: null,
+      hostGone: false, hostDownAt: 0, hostGoneTimer: null,
       members: new Map(), talker: null, talkHintAt: 0, rec: null, recChunks: [], recStart: 0,
       vmQueue: [], vmIn: {}, vmPlaying: null, unread: 0,
       statsTimer: null, lastBytes: null, budget: 0, level: 0
@@ -341,6 +342,7 @@
     conn.on('open', function () {
       if (isHostSide) return;
       r.hostConn = conn; r.hostRetry = 0;
+      clearTimeout(r.hostGoneTimer); r.hostGone = false; r.hostDownAt = 0;
       try { conn.send({ t: 'hi', name: S.myName }); } catch (e) {}
       render();
     });
@@ -350,7 +352,21 @@
         if (r.members.has(conn.peer)) { r.members.delete(conn.peer); broadcastRoster(r); render(); }
       } else if (conn === r.hostConn) {
         r.hostConn = null;
-        if (S.rooms.has(r.code) && !S.leaving) scheduleHostRetry(r);
+        r.hostDownAt = nowMs();
+        render();
+        if (S.rooms.has(r.code) && !S.leaving) {
+          scheduleHostRetry(r);
+          clearTimeout(r.hostGoneTimer);
+          r.hostGoneTimer = setTimeout(function () {
+            if (S.leaving || !S.rooms.has(r.code)) return;
+            if (r.hostConn && r.hostConn.open) return;
+            r.hostGone = true;
+            r.members.clear();
+            r.talker = null;
+            render();
+            if (S.active === r.code) toast('اللي فتح الروم خرج', 4000);
+          }, 8000);
+        }
       }
     });
     conn.on('error', function () {});
@@ -792,9 +808,11 @@
       el.lineWrap.classList.toggle('is-talking', !!r.talker);
       el.lineWrap.classList.toggle('is-weak', !!(r.weak));
       if (el.lineCaption) {
-        el.lineCaption.textContent = r.members.size === 0
-          ? (r.role === 'host' ? 'الخط فاضي. ابعت الكود.' : 'بنوصل…')
-          : '';
+        el.lineCaption.textContent = r.hostGone
+          ? 'الروم قفلت. ارجع وابعتله الكود تاني.'
+          : (r.members.size === 0
+            ? (r.role === 'host' ? 'الخط فاضي. ابعت الكود.' : 'بنوصل…')
+            : '');
       }
     }
     var other = r.talker && r.talker !== r.myId;
@@ -804,7 +822,10 @@
     el.talkerLine.hidden = !other;
     if (other) el.talkerName.textContent = memberName(r, r.talker);
     var n = r.members.size + 1;
-    status(r.members.size === 0 ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…') : n + ' على الخط');
+    var reconnecting = !r.isDir && !r.hostGone && !!r.hostDownAt && !(r.hostConn && r.hostConn.open);
+    status(r.hostGone ? 'اللي فتح الروم خرج'
+      : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
+      : n + ' على الخط');
     el.notifyBtn.textContent = S.notifyOn ? 'هنبّهك ✓' : 'نبّهني';
   }
 
