@@ -75,6 +75,31 @@
 
   <!-- ================= الشاشة الأولى ================= -->
   <section id="screen-home" class="screen is-active">
+  <div class="world" aria-hidden="true">
+    <svg class="world-filaments" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="wfGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#8be9ff" stop-opacity=".9"/>
+          <stop offset="45%" stop-color="#b79bff" stop-opacity=".7"/>
+          <stop offset="100%" stop-color="#8dffe0" stop-opacity=".2"/>
+        </linearGradient>
+      </defs>
+      <g class="wf-set">
+        <path class="wf" d="M-20 180 C 90 120, 210 250, 410 150"/>
+        <path class="wf" d="M-20 320 C 120 400, 240 260, 410 360"/>
+        <path class="wf" d="M-20 520 C 140 470, 200 620, 410 560"/>
+        <path class="wf" d="M-20 690 C 110 760, 260 640, 410 720"/>
+        <path class="wf" d="M60 -20 C 20 220, 120 420, 80 880"/>
+        <path class="wf" d="M300 -20 C 340 200, 250 520, 330 880"/>
+        <path class="wf" d="M-20 90 C 160 60, 230 140, 410 60"/>
+        <path class="wf" d="M-20 800 C 150 820, 250 770, 410 810"/>
+      </g>
+      <g class="wf-energy">
+        <path class="wf live" d="M-20 320 C 120 400, 240 260, 410 360"/>
+        <path class="wf live slow" d="M300 -20 C 340 200, 250 520, 330 880"/>
+      </g>
+    </svg>
+  </div>
     <header class="brand">
       <div class="brand-mark" aria-hidden="true"><span class="brand-gem"></span></div>
       <h1>هل تسمعني</h1>
@@ -94,10 +119,13 @@
 
       <div class="or"><span>معاك كود؟</span></div>
 
+      <div class="gate" id="gate">
+        <div class="gate-sockets" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="join-row">
         <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="4"
                placeholder="····" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="كود الغرفة">
         <button id="join-btn" class="btn btn-ghost" type="button">ادخل</button>
+      </div>
       </div>
       <p id="home-msg" class="msg" role="status"></p>
     </div>
