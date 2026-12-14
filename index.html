@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>هل تسمعني</title>
+<meta name="description" content="هل تسمعني — خط صوت مباشر بين تليفونين أو أكتر، بالكود، بدون تسجيل.">
+<meta name="theme-color" content="#0a0e12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="هل تسمعني">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="app">
+
+  <section id="screen-home" class="screen is-active">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <h1>هل تسمعني</h1>
+      <p class="brand-sub">خط صوت بين تليفونين أو أكتر. واحد يعمل غرفة ويطلع كود، الباقي يدخلوا بالكود، وتتكلموا بالدور.</p>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span>اسمك في الغرفة</span>
+        <input id="name-input" type="text" maxlength="14" placeholder="مثلاً: أحمد" autocomplete="given-name" enterkeyhint="done">
+      </label>
+
+      <button id="create-btn" class="btn btn-primary" type="button">
+        <span class="btn-title">اعمل غرفة</span>
+        <span class="btn-note">هتطلعلك ٤ حروف تبعتهم للباقي</span>
+      </button>
+
+      <div class="or"><span>أو</span></div>
+
+      <div class="join-row">
+        <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="4"
+               placeholder="الكود" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go">
+        <button id="join-btn" class="btn btn-ghost" type="button">ادخل بالكود</button>
+      </div>
+    </div>
+
+    <ul class="facts">
+      <li><b>مجاني</b> وبدون تسجيل ولا أرقام.</li>
+      <li>الصوت بيعدّي <b>مباشرة بين التليفونات</b>، مش على سيرفر.</li>
+      <li>وقت السكوت مش بيسحب نت تقريباً.</li>
+      <li>افتح اللينك مرة واحدة وزوّده على الشاشة الرئيسية، وبعدها يشتغل من غير تحميل.</li>
+    </ul>
+
+    <button id="install-btn" class="install" type="button" hidden>زوّده على الشاشة الرئيسية</button>
+    <p id="home-msg" class="msg" role="status"></p>
+  </section>
+
+  <section id="screen-room" class="screen">
+    <header class="room-head">
+      <button id="leave-btn" class="icon-btn" type="button" aria-label="اخرج من الغرفة">✕</button>
+      <button id="code-chip" class="code-chip" type="button" title="انسخ الكود">
+        <span class="code-label">الكود</span>
+        <span id="code-value" class="code-value">····</span>
+      </button>
+      <button id="share-btn" class="icon-btn" type="button" aria-label="ابعت اللينك">↗</button>
+    </header>
+
+    <p id="room-status" class="room-status" role="status">بنتصل…</p>
+
+    <ul id="members" class="members" aria-live="polite"></ul>
+
+    <div class="stage">
+      <div id="talker-line" class="talker-line" hidden>
+        <span class="dot live"></span><span id="talker-name">—</span> بيتكلم
+      </div>
+
+      <button id="ptt" class="ptt" type="button" disabled>
+        <span class="ptt-ring" aria-hidden="true"></span>
+        <span class="ptt-inner">
+          <span class="ptt-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"></path>
+            </svg>
+          </span>
+          <span id="ptt-label" class="ptt-label">دوس واتكلم</span>
+        </span>
+      </button>
+
+      <p class="ptt-hint">دوس واتكلم، سيب تسمع. الصوت عندك مقفول طول ما حد تاني بيتكلم.</p>
+    </div>
+
+    <footer class="room-foot">
+      <span id="quality">—</span>
+      <span class="sep">•</span>
+      <span id="budget">—</span>
+    </footer>
+  </section>
+
+</main>
+
+<div id="toast" class="toast" role="alert" hidden></div>
+
+<script src="peerjs.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
