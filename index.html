@@ -86,7 +86,12 @@
     <p id="room-status" class="room-status" role="status">لحظة…</p>
 
     <div id="line-wrap" class="line-wrap">
+      <div class="dial-head">
+        <span id="dial-ch" class="dial-ch">CH ····</span>
+        <span id="dial-state" class="dial-state">ستاتيك</span>
+      </div>
       <div id="line-track" class="line-track" aria-hidden="true">
+        <div class="dial-ticks"></div>
         <div class="line-glow"></div>
         <div class="line-sweep"></div>
         <div id="line-pulse" class="line-pulse"></div>
@@ -121,6 +126,7 @@
     </div>
 
     <div class="room-actions">
+      <button id="static-btn" class="pill" type="button">ستاتيك</button>
       <button id="notify-btn" class="pill" type="button">نبّهني</button>
       <button id="vm-btn" class="pill pill-rec" type="button">رسالة</button>
       <span id="vm-time" class="vm-time"></span>
