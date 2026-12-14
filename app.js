@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track', 'line-caption'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -455,6 +455,7 @@
     if (call.peerConnection) {
       call.peerConnection.addEventListener('connectionstatechange', function () {
         if (call.peerConnection.connectionState === 'failed') onCallClosed(r, id);
+        render();
       });
     }
   }
@@ -798,6 +799,11 @@
       el.lineWrap.classList.toggle('is-live', r.members.size > 0 && !r.talker);
       el.lineWrap.classList.toggle('is-talking', !!r.talker);
       el.lineWrap.classList.toggle('is-weak', !!(r.weak));
+      if (el.lineCaption) {
+        el.lineCaption.textContent = r.members.size === 0
+          ? (r.role === 'host' ? 'الخط ممدود ومستني حد يدخل بالكود' : 'بنوصل الخط…')
+          : '';
+      }
     }
     var other = r.talker && r.talker !== r.myId;
     el.ptt.classList.toggle('is-locked', !!other);
