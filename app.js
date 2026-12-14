@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track', 'line-caption', 'vm-clear-btn', 'waves', 'dial-ch', 'dial-state', 'static-btn'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -102,54 +102,7 @@
     if (S.audioCtx.state === 'suspended') S.audioCtx.resume().catch(function () {});
     return S.audioCtx;
   }
-  function beep(freq, dur, gain) {
-    try {
-      var ctx = audioCtx(); if (!ctx) return;
-      var t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(gain || 0.12, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.09));
-      o.connect(g); g.connect(ctx.destination);
-      o.start(t); o.stop(t + (dur || 0.09) + 0.02);
-    } catch (e) {}
-  }
-  function beepIncoming() { if (nowMs() - S.lastBeep < 700) return; S.lastBeep = nowMs(); beep(880, 0.09, 0.10); setTimeout(function () { beep(1180, 0.07, 0.07); }, 90); }
-  function beepFree() { beep(660, 0.07, 0.06); }
-  function beepBusy() { beep(240, 0.12, 0.09); }
 
-  // ---------- ستاتيك اللاسلكي (محلي، صفر نت) ----------
-  var STATIC = { src: null, gain: null, on: false };
-  function staticStart() {
-    if (STATIC.src) return;
-    var ctx = audioCtx(); if (!ctx) return;
-    var len = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.45;
-    var src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-    var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.7;
-    var g = ctx.createGain(); g.gain.value = 0.0;
-    src.connect(f); f.connect(g); g.connect(ctx.destination); src.start();
-    STATIC.src = src; STATIC.gain = g; STATIC.on = true;
-    staticLevel(0.011);
-  }
-  function staticLevel(v) {
-    if (!STATIC.gain) return;
-    try { STATIC.gain.gain.setTargetAtTime(v, audioCtx().currentTime, 0.06); } catch (e) {}
-  }
-  function staticStop() {
-    if (STATIC.src) { try { STATIC.src.stop(); } catch (e) {} }
-    STATIC.src = null; STATIC.gain = null; STATIC.on = false;
-  }
-  function toggleStatic() {
-    if (STATIC.on) { staticStop(); toast('الستاتيك اتقفل'); }
-    else { staticStart(); toast('ستاتيك — زي اللاسلكي'); }
-    if (el.staticBtn) el.staticBtn.textContent = STATIC.on ? 'ستاتيك ✓' : 'ستاتيك';
-  }
-  var OVER = 0;
-  function flashOver() {
-    OVER = nowMs();
-    if (el.dialState) el.dialState.textContent = 'أوفر';
-  }
 
   // ---------- إشعارات ----------
   function askNotify() {
@@ -255,6 +208,7 @@
       startRoomPeer(r);
       startStats(r);
     } else if (!existing.peer) {          // غرفة محفوظة من مرة فاتت: نوصّلها دلوقتي
+      existing.left = false;
       existing.role = asHost ? 'host' : 'guest';
       existing.myId = asHost ? ('hts' + code + 'h') : ('hts' + code + randCode(5));
       startRoomPeer(existing);
@@ -264,7 +218,7 @@
     openRoomScreen();
   }
 
-  function leaveRoom(code) {
+  function leaveRoom(code, keepEntry) {
     var r = S.rooms.get(code); if (!r) return;
     try { if (r.hostConn && r.hostConn.open) r.hostConn.send({ t: 'bye', id: r.myId }); } catch (e) {}
     r.members.forEach(function (m, id) { dropMember(r, id); });
@@ -272,12 +226,12 @@
     clearTimeout(r.connectTimer);
     stopStats(r);
     destroyPeer(r);
-    S.rooms.delete(code);
-    saveRooms();
+    if (!keepEntry) { S.rooms.delete(code); saveRooms(); }
+    else { r.left = true; r.lastBytes = null; r.budget = 0; }
     if (S.active === code) {
       S.active = null;
-      if (!S.rooms.size) { staticStop(); if (el.staticBtn) el.staticBtn.textContent = 'ستاتيك'; }
-      var next = Array.from(S.rooms.keys())[0];
+      var next = null;
+      S.rooms.forEach(function (x) { if (!next && x.peer) next = x.code; });
       if (next) { S.active = next; openRoomScreen(); }
       else { backHome(); }
     }
@@ -286,6 +240,8 @@
 
   function switchRoom(code) {
     if (!S.rooms.has(code)) return;
+    var rr = S.rooms.get(code);
+    if (rr && !rr.peer) { enterRoom(code); return; }
     S.active = code;
     var r = S.rooms.get(code);
     r.unread = 0;
@@ -546,9 +502,8 @@
   function requestTalk() {
     var r = active(); if (!r) return;
     if (r.rec) return;
-    if (r.talker && r.talker !== r.myId) { beepBusy(); return; }
+    if (r.talker && r.talker !== r.myId) { toast('لحظة — حد على الهوا'); return; }
     r.talker = r.myId; r.talkHintAt = nowMs();
-    beep(1040, 0.05, 0.07);
     micOn(r, true);
     sendTalk(r, true);
     render();
@@ -559,7 +514,6 @@
     r.talker = null;
     micOn(r, false);
     sendTalk(r, false);
-    flashOver();
     render();
   }
   function micOn(r, on) {
@@ -582,13 +536,11 @@
       r.talker = id; r.talkHintAt = nowMs();
       if (S.active === r.code) micOn(r, false);
       if (S.active !== r.code) { r.unread++; renderHome(); }
-      beepIncoming();
       notify(memberName(r, id) + ' بيتكلم', 'في غرفة ' + r.code, 'hts-' + r.code);
       render();
     } else if (r.talker === id) {
       r.talker = null;
       render();
-      if (S.active === r.code) beepFree();
     }
   }
   function memberName(r, id) {
@@ -661,7 +613,7 @@
   function toggleRec() {
     var r = active(); if (!r) return;
     if (r.rec) { stopRec(r); return; }
-    if (r.talker && r.talker !== r.myId) { beepBusy(); toast('لحظة — حد على الهوا دلوقتي'); return; }
+    if (r.talker && r.talker !== r.myId) { toast('لحظة — حد على الهوا دلوقتي'); return; }
     if (typeof MediaRecorder === 'undefined') { toast('المتصفح ده مش بيسجّل'); return; }
     var opts = { audioBitsPerSecond: 16000 };
     try {
@@ -684,7 +636,7 @@
     r.rec = null; r.recChunks = [];
     micOn(r, false);
     el.vmBtn.classList.remove('is-rec');
-    el.vmBtn.textContent = 'رسالة';
+    el.vmBtn.textContent = 'رسالة صوتية';
     el.vmTime.textContent = '';
     var blob = new Blob(chunks, { type: 'audio/webm' });
     if (ms < 700 || !blob.size) { toast('التسجيل قصير أوي — دوس واتكلم شوية'); return; }
@@ -737,7 +689,6 @@
       var a = new Audio(url); a.playsInline = true;
       r.vmPlaying = a;
       a.play().catch(function () {});
-      beep(520, 0.08, 0.09);
       notify('رسالة صوتية من ' + e.name, 'في غرفة ' + r.code, 'hts-vm-' + r.code);
       if (S.active === r.code) showVm(e.name, e.ms, url);
       else { r.unread++; renderHome(); }
@@ -772,7 +723,7 @@
       var sub = document.createElement('span'); sub.className = 'room-sub';
       var n = r.members.size + 1;
       var talking = r.talker ? (r.talker === r.myId ? 'بتتكلم' : memberName(r, r.talker) + ' بيتكلم') : '';
-      sub.textContent = (r.members.size ? n + ' متصلين' : 'مستنية حد') + (talking ? ' · ' + talking : '');
+      sub.textContent = !r.peer ? 'خرجت — دوس ترجع' : ((r.members.size ? n + ' متصلين' : 'مستنية حد') + (talking ? ' · ' + talking : ''));
       main.appendChild(top); main.appendChild(sub);
       if (r.unread) {
         var b = document.createElement('span'); b.className = 'badge'; b.textContent = r.unread;
@@ -811,12 +762,9 @@
         var d = document.createElement('span');
         d.className = 'node' + (p.me ? ' me' : '') + (p.on ? ' on' : '') + (r.talker === p.id ? ' talking' : '');
         d.style.left = pct + '%';
-        var initial = (p.name || '؟').trim().charAt(0) || '؟';
-        if (p.me) initial = (S.myName || 'أ').trim().charAt(0) || 'أ';
         var col = PALETTE[i % PALETTE.length];
-        d.style.color = col;
-        if (p.me) d.style.background = 'rgba(43,255,176,.16)';
-        d.textContent = initial;
+        d.style.borderColor = col;
+        if (p.me) d.style.background = 'rgba(43,255,176,.18)';
         var nm = document.createElement('span');
         nm.className = 'node-name';
         nm.textContent = p.me ? 'انت' : p.name;
@@ -853,20 +801,6 @@
     el.ptt.classList.toggle('is-locked', !!other);
     el.ptt.classList.toggle('is-talking', r.talker === r.myId);
     el.pttLabel.textContent = other ? 'استنى' : (r.talker === r.myId ? 'على الهوا' : 'اتكلم');
-    if (el.dialCh) el.dialCh.textContent = 'CH ' + r.code;
-    if (el.dialState) {
-      var st = 'ستاتيك';
-      if (r.talker) st = 'على الهوا';
-      else if (r.members.size === 0) st = 'فاضي';
-      else if (nowMs() - OVER < 1100) st = 'أوفر';
-      el.dialState.textContent = st;
-    }
-    if (STATIC.on) staticLevel(r.talker ? 0 : 0.011);
-    if (el.waves && !el.waves.childElementCount) {
-      for (var wi = 0; wi < 21; wi++) el.waves.appendChild(document.createElement('span'));
-    }
-    var stageEl = el.ptt && el.ptt.parentNode;
-    if (stageEl) stageEl.classList.toggle('is-talking', !!r.talker);
     el.talkerLine.hidden = !other;
     if (other) el.talkerName.textContent = memberName(r, r.talker);
     var n = r.members.size + 1;
@@ -943,6 +877,11 @@
     });
     el.codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom(); });
     el.backBtn.addEventListener('click', backHome);
+    if (el.exitBtn) el.exitBtn.addEventListener('click', function () {
+      var r = active(); if (!r) return;
+      leaveRoom(r.code, true);
+      toast('خرجت — الروم فاضلة لصحابك');
+    });
     var armed = false, armTimer = null;
     el.leaveBtn.addEventListener('click', function () {
       var r = active(); if (!r) return;
@@ -952,13 +891,13 @@
         el.leaveBtn.textContent = 'متأكد؟';
         clearTimeout(armTimer);
         armTimer = setTimeout(function () {
-          armed = false; el.leaveBtn.classList.remove('is-armed'); el.leaveBtn.textContent = 'امسح';
+          armed = false; el.leaveBtn.classList.remove('is-armed'); el.leaveBtn.textContent = 'امسح الروم';
         }, 3500);
         return;
       }
       clearTimeout(armTimer); armed = false;
       el.leaveBtn.classList.remove('is-armed');
-      el.leaveBtn.textContent = 'امسح';
+      el.leaveBtn.textContent = 'امسح الروم';
       leaveRoom(r.code);
       toast('الروم اتمسح');
     });
@@ -984,7 +923,6 @@
       else toast('ابعت اللينك: ' + url, 5000);
     });
     el.notifyBtn.addEventListener('click', askNotify);
-    if (el.staticBtn) el.staticBtn.addEventListener('click', toggleStatic);
     el.vmBtn.addEventListener('click', toggleRec);
 
     var ptt = el.ptt;
