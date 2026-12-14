@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -770,26 +770,103 @@
         on: !!(m.call && m.call.peerConnection && m.call.peerConnection.connectionState === 'connected')
       });
     });
-    var nodes = el.lineNodes;
-    if (nodes) {
-      nodes.innerHTML = '';
-      var n = people.length;
+    if (el.webNodes) {
+      var NS = 'http://www.w3.org/2000/svg';
       var PALETTE = ['#2bffb0', '#7bd6ff', '#ffd166', '#ff9ecd', '#b7a6ff', '#9dff8f'];
-      people.forEach(function (p, i) {
-        var pct = n === 1 ? 50 : 92 - (84 * i / (n - 1));   // أنا على اليمين
-        var d = document.createElement('span');
-        d.className = 'node' + (p.me ? ' me' : '') + (p.on ? ' on' : '') + (r.talker === p.id ? ' talking' : '');
-        d.style.left = pct + '%';
-        var gem = document.createElement('span');
-        gem.className = 'gem';
-        gem.style.filter = 'drop-shadow(0 0 6px ' + PALETTE[i % PALETTE.length] + '55)';
-        d.appendChild(gem);
-        var nm = document.createElement('span');
-        nm.className = 'node-name';
-        nm.textContent = p.me ? 'انت' : p.name;
-        d.appendChild(nm);
-        nodes.appendChild(d);
+      var SPOTS = {
+        1: [[160, 66]],
+        2: [[94, 80], [226, 80]],
+        3: [[78, 88], [160, 50], [242, 88]],
+        4: [[66, 94], [124, 52], [196, 52], [254, 94]],
+        5: [[60, 98], [110, 58], [160, 40], [210, 58], [260, 98]]
+      };
+      var mePos = [160, 146];
+      var others = people.filter(function (p) { return !p.me; });
+      var k = others.length;
+      var spots;
+      if (k <= 0) spots = [];
+      else if (SPOTS[k]) spots = SPOTS[k];
+      else {
+        spots = [];
+        for (var j = 0; j < k; j++) {
+          var ang = Math.PI * (1.16 - 1.32 * (j / Math.max(1, k - 1)));
+          spots.push([160 + Math.cos(ang) * 104, 100 + Math.sin(ang) * 56]);
+        }
+      }
+      var pos = {};
+      var si = 0;
+      people.forEach(function (p) { pos[p.id] = p.me ? mePos : (spots[si++] || mePos); });
+
+      function pathFor(a, b, kind) {
+        var pa = pos[a], pb = pos[b];
+        if (!pa || !pb) return '';
+        var mx = (pa[0] + pb[0]) / 2, my = (pa[1] + pb[1]) / 2;
+        var dx = pb[0] - pa[0], dy = pb[1] - pa[1];
+        var off = kind === 'ring' ? -0.16 : 0.19;
+        return 'M' + pa[0] + ' ' + pa[1] + ' Q' + (mx - dy * off).toFixed(1) + ' ' + (my + dx * off).toFixed(1) + ' ' + pb[0] + ' ' + pb[1];
+      }
+
+      var meId = people[0].id;
+      var edges = [];
+      others.forEach(function (p) { edges.push([meId, p.id, 'spoke']); });
+      for (var q = 1; q < others.length; q++) edges.push([others[q - 1].id, others[q].id, 'ring']);
+
+      var dead = r.members.size === 0;
+      el.webEdges.innerHTML = '';
+      el.webPulses.innerHTML = '';
+      el.webNodes.innerHTML = '';
+      edges.forEach(function (e) {
+        var p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', pathFor(e[0], e[1], e[2]));
+        p.setAttribute('class', 'web-edge' + (e[2] === 'ring' ? ' ring' : '') + (dead ? ' dead' : ''));
+        el.webEdges.appendChild(p);
       });
+
+      people.forEach(function (p, i) {
+        var xy = pos[p.id] || mePos;
+        var g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'web-gem' + (p.me ? ' me' : '') + (p.on ? ' on' : '') + (r.talker === p.id ? ' talking' : ''));
+        var halo = document.createElementNS(NS, 'circle');
+        halo.setAttribute('cx', xy[0]); halo.setAttribute('cy', xy[1]);
+        halo.setAttribute('r', p.me ? 21 : 16);
+        halo.setAttribute('fill', PALETTE[i % PALETTE.length]);
+        halo.setAttribute('class', 'gem-halo');
+        g.appendChild(halo);
+        var sz = p.me ? 14 : 11;
+        var poly = document.createElementNS(NS, 'polygon');
+        poly.setAttribute('points', '0,' + (-sz) + ' ' + sz + ',0 0,' + sz + ' ' + (-sz) + ',0');
+        poly.setAttribute('transform', 'translate(' + xy[0] + ' ' + xy[1] + ')');
+        poly.setAttribute('class', 'gem-shape');
+        g.appendChild(poly);
+        var t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', xy[0]);
+        t.setAttribute('y', xy[1] + (p.me ? 33 : 29));
+        t.setAttribute('class', 'gem-label');
+        t.textContent = p.me ? 'انت' : p.name;
+        g.appendChild(t);
+        el.webNodes.appendChild(g);
+      });
+
+      if (r.talker && pos[r.talker]) {
+        edges.filter(function (e) { return e[0] === r.talker || e[1] === r.talker; }).forEach(function (e, i) {
+          var d = pathFor(e[0], e[1], e[2]);
+          var c = document.createElementNS(NS, 'circle');
+          c.setAttribute('r', '3.2');
+          c.setAttribute('class', 'web-pulse');
+          var am = document.createElementNS(NS, 'animateMotion');
+          am.setAttribute('dur', '1.1s');
+          am.setAttribute('repeatCount', 'indefinite');
+          am.setAttribute('begin', (i * 0.16).toFixed(2) + 's');
+          am.setAttribute('path', d);
+          if (e[1] === r.talker) {
+            am.setAttribute('calcMode', 'linear');
+            am.setAttribute('keyPoints', '1;0');
+            am.setAttribute('keyTimes', '0;1');
+          }
+          c.appendChild(am);
+          el.webPulses.appendChild(c);
+        });
+      }
     }
     el.members.innerHTML = '';
     people.forEach(function (p) {
@@ -799,13 +876,6 @@
       el.members.appendChild(li);
     });
     if (el.lineWrap) {
-      // النبضة بتطلع من اللي بيتكلم
-      var talkIdx = 0;
-      people.forEach(function (p, i) { if (p.id === r.talker) talkIdx = i; });
-      var nAll = people.length;
-      var fromPct = nAll === 1 ? 50 : 92 - (84 * talkIdx / (nAll - 1));
-      el.lineWrap.style.setProperty('--from', fromPct + '%');
-      el.lineWrap.style.setProperty('--to', (100 - fromPct) + '%');
       el.lineWrap.classList.toggle('is-empty', r.members.size === 0);
       el.lineWrap.classList.toggle('is-live', r.members.size > 0 && !r.talker);
       el.lineWrap.classList.toggle('is-talking', !!r.talker);
