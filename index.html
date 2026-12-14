@@ -122,7 +122,6 @@
 
 
       <div class="gate" id="gate">
-        <div class="gate-sockets" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="join-row">
         <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="4"
                placeholder="····" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="كود الغرفة">
@@ -212,15 +211,7 @@
 
       <p class="ptt-hint">دوس. اتكلم. سيب.</p>
 
-      <div class="vm-row"><div id="vm-line" class="vm-line" hidden></div><button id="vm-clear-btn" class="vm-clear" type="button" hidden>امسح</button></div>
-    </div>
-
-    <div class="room-quiet">
-      <button id="vm-btn" class="link-btn" type="button">رسالة صوتية</button>
-      <button id="notify-btn" class="link-btn" type="button">نبّهني</button>
-      <span id="vm-time" class="vm-time"></span>
-      <button id="exit-btn" class="link-btn" type="button">اخرج</button>
-      <button id="leave-btn" class="link-btn link-danger" type="button">امسح الروم</button>
+      <div class="vm-row"><div id="vm-line" class="vm-line" hidden></div><span id="vm-time" class="vm-time"></span><button id="vm-clear-btn" class="vm-clear" type="button" hidden>امسح</button></div>
     </div>
 
     <footer id="room-foot" class="room-foot">
@@ -228,6 +219,26 @@
       <span class="sep">•</span>
       <span id="budget">—</span>
     </footer>
+    <div class="room-quiet">
+      <button id="vm-btn" class="link-btn" type="button" aria-label="رسالة صوتية">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg>
+        <span class="lb">رسالة صوتية</span>
+      </button>
+      <button id="notify-btn" class="link-btn" type="button" aria-label="نبّهني">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6M10.5 19a2 2 0 0 0 3 0"/></svg>
+        <span class="lb">نبّهني</span>
+      </button>
+      <button id="exit-btn" class="link-btn" type="button" aria-label="اخرج">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9"/></svg>
+        <span class="lb">اخرج</span>
+      </button>
+      <button id="leave-btn" class="link-btn link-danger" type="button" aria-label="امسح الروم">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6"/></svg>
+        <span class="lb">امسح الروم</span>
+      </button>
+    </div>
+
+
     <p class="copyright">© 2026 أحمد قمر — كل الحقوق محفوظة. للترخيص التجاري: qamarartwork@gmail.com</p>
   </section>
 
