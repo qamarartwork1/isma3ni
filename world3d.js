@@ -7,7 +7,7 @@
            cv.getContext('experimental-webgl');
   if (!gl) return;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var S = window.WORLD = { state: 'idle', cx: 0.5, cy: 0.42, orbY: 0.410 };
+  var S = window.WORLD = { state: 'idle', cx: 0.5, cy: 0.42, orbY: 0.410, weak: 0 };
 
   /* ---------- رياضيات ---------- */
   function persp(fovy, aspect, near, far) {
@@ -57,8 +57,8 @@
     return p;
   }
 
-  var HEAD = 'precision mediump float;\nuniform mediump float uTime, uHot, uGroup, uVoid;\n';
-  var HEADV = 'precision highp float;\nuniform mediump float uTime, uHot, uGroup, uVoid;\n';
+  var HEAD = 'precision mediump float;\nuniform mediump float uTime, uHot, uGroup, uVoid, uWeak;\n';
+  var HEADV = 'precision highp float;\nuniform mediump float uTime, uHot, uGroup, uVoid, uWeak;\n';
 
   var bgP = prog(
     HEADV + 'attribute vec2 aP; void main(){ gl_Position = vec4(aP, 0.999, 1.0); }',
@@ -89,24 +89,26 @@
     ' float mott = snoise(vec3(uv/R*1.6, uTime*(0.26 + uHot*0.55))) * 0.5 + 0.5;' +
     ' float mott2 = snoise(vec3(uv/R*4.3, uTime*0.5)) * 0.5 + 0.5;' +
     ' vec3 deep = vec3(0.005, 0.030, 0.034);' +
-    ' vec3 lit = palA() * (0.30 + 0.42*mott) + palB() * 0.05;' +
+    ' vec3 tint = mix(palA(), palB(), uWeak);' +
+    ' vec3 lit = tint * (0.30 + 0.42*mott) + palB() * 0.05;' +
     ' float spec = pow(max(dot(N, normalize(vec3(0.22, 0.50, 0.84))), 0.0), 42.0);' +
     ' float flow = snoise(vec3(uv/R*3.1, uTime*0.55));' +
     ' float edge = pow(1.0 - z, 2.2);' +
     ' float shadowSide = clamp(0.5 - 0.5*dot(N, L1), 0.0, 1.0);' +
     ' float key = clamp(diff*1.05 + fill*0.14, 0.0, 1.0);' +
     ' vec3 col = mix(deep, lit, smoothstep(0.02, 1.0, key));' +
-    ' col += palA() * pow(1.0 - z, 3.2) * 0.48;' +
+    ' col += mix(palA(), palB(), uWeak) * pow(1.0 - z, 3.2) * (0.48 - 0.14*uWeak);' +
     ' col += palA() * 0.10 * mott2 * z;' +
     ' col += mix(palA(), vec3(1.0), 0.40) * spec * 0.70;' +
     ' col += palA() * flow * 0.05;' +
     ' col += palA() * pow(1.0 - z, 10.0) * uHot * 0.90;' +
+    ' col *= 1.0 - 0.18*uWeak;' +
     ' col += palB() * edge * shadowSide * 0.55;' +
     ' col *= 0.52 + 0.48*pow(z, 0.55);' +
     ' col *= 1.0 + uHot*0.22;' +
     ' float aBody = 1.0 - smoothstep(0.965, 1.0, d);' +
     ' float aHalo = pow(max(1.0 - (d - 1.0)/0.42, 0.0), 3.0) * (0.24 + 0.26*uHot);' +
-    ' vec3 haloCol = palA() * 0.75;' +
+    ' vec3 haloCol = mix(palA(), palB(), uWeak) * 0.75;' +
     ' vec3 outc = mix(haloCol, col, aBody);' +
     ' float a = max(aBody, aHalo);' +
     ' outc *= mix(1.0, 0.30, uVoid);' +
@@ -297,7 +299,7 @@
   var ptsB = buf(pts), seedB = buf(seeds);
 
   var U = {
-    uTime: 0, uHot: 0, uGroup: 0, uVoid: 0, uOrbY: 0.410,
+    uTime: 0, uHot: 0, uGroup: 0, uVoid: 0, uWeak: 0, uOrbY: 0.410,
     res: [1, 1], mvp: null, model: null
   };
 
@@ -306,7 +308,7 @@
   function set2(p, name, x, y) { var l = gl.getUniformLocation(p, name); if (l) gl.uniform2f(l, x, y); }
   function common(p) {
     setF(p, 'uTime', U.uTime); setF(p, 'uHot', U.uHot);
-    setF(p, 'uGroup', U.uGroup); setF(p, 'uVoid', U.uVoid);
+    setF(p, 'uGroup', U.uGroup); setF(p, 'uVoid', U.uVoid); setF(p, 'uWeak', U.uWeak);
   }
   function attr(p, name, b, size) {
     var l = gl.getAttribLocation(p, name);
@@ -343,6 +345,7 @@
     U.uGroup += ((S.state === 'group' ? 1 : 0) - U.uGroup) * 0.08;
     U.uVoid += ((S.state === 'void' ? 1 : 0) - U.uVoid) * 0.08;
     U.uOrbY += ((S.orbY || 0.410) - U.uOrbY) * 0.10;
+    U.uWeak += ((S.weak || 0) - U.uWeak) * 0.09;
 
     var direct = !RT.half;
     var RW = direct ? cv.width : RT.half.w, RH = direct ? cv.height : RT.half.h;
