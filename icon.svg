@@ -1,11 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#0a0e12"/>
-  <g fill="#35e0b0">
-    <rect x="128" y="196" width="38" height="120" rx="19"/>
-    <rect x="190" y="148" width="38" height="216" rx="19"/>
-    <rect x="252" y="108" width="38" height="296" rx="19"/>
-    <rect x="314" y="148" width="38" height="216" rx="19"/>
-    <rect x="376" y="196" width="38" height="120" rx="19"/>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="66%">
+      <stop offset="0%" stop-color="#163a46"/>
+      <stop offset="55%" stop-color="#0a1a22"/>
+      <stop offset="100%" stop-color="#05090c"/>
+    </radialGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="28%" stop-color="#d3f0ff"/>
+      <stop offset="60%" stop-color="#e8d8ff"/>
+      <stop offset="100%" stop-color="#9dffe4"/>
+    </linearGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <ellipse cx="256" cy="250" rx="196" ry="176" fill="#8fd8ff" opacity=".16" filter="url(#glow)"/>
+
+  <g fill="none" stroke="#cbe9ff" stroke-width="3.2" opacity=".45" stroke-linecap="round">
+    <path d="M96 240 L150 300 L256 252 L372 296"/>
+    <path d="M256 252 L330 152"/>
+    <path d="M96 240 L256 252"/>
   </g>
-  <rect x="150" y="430" width="212" height="26" rx="13" fill="#e6f5f0"/>
+
+  <g fill="url(#gem)">
+    <polygon points="256,196 312,252 256,308 200,252"/>
+    <polygon points="150,270 180,300 150,330 120,300"/>
+    <polygon points="372,264 404,296 372,328 340,296"/>
+    <polygon points="96,220 116,240 96,260 76,240"/>
+    <polygon points="330,134 348,152 330,170 312,152"/>
+  </g>
+
+  <g fill="none" stroke="#ffffff" stroke-width="2.2" opacity=".5">
+    <polygon points="256,196 312,252 256,308 200,252"/>
+    <polygon points="150,270 180,300 150,330 120,300"/>
+    <polygon points="372,264 404,296 372,328 340,296"/>
+    <polygon points="96,220 116,240 96,260 76,240"/>
+    <polygon points="330,134 348,152 330,170 312,152"/>
+    <path d="M200 252 L312 252 M256 196 L256 308"/>
+  </g>
+
+  <circle cx="256" cy="252" r="8" fill="#ffffff" opacity=".85"/>
 </svg>
