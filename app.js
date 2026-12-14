@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -39,6 +39,12 @@
     for (var i = 0; i < n; i++) out += ALPHABET[buf[i] % ALPHABET.length];
     return out;
   }
+  function gateLen() {
+    if (!el.gate) return;
+    var v = el.codeInput ? cleanCode(el.codeInput.value) : '';
+    el.gate.setAttribute('data-len', String(v.length));
+  }
+
   function cleanCode(v) {
     return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[01OI]/g, '').slice(0, 4);
   }
@@ -1057,6 +1063,10 @@
   }
 
   function init() {
+    if (el.codeInput) {
+      ['input', 'change', 'keyup'].forEach(function (ev) { el.codeInput.addEventListener(ev, gateLen); });
+      gateLen();
+    }
     cacheEls();
     bind();
     try { S.myName = localStorage.getItem('hts_name') || ''; if (S.myName) el.nameInput.value = S.myName; } catch (e) {}
