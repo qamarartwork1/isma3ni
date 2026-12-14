@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track', 'line-caption'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'line-nodes', 'line-track', 'line-caption', 'vm-clear-btn'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -711,6 +711,7 @@
     if (!el.vmLine) return;
     var secs = Math.max(1, Math.round(ms / 1000));
     el.vmLine.hidden = false;
+    if (el.vmClearBtn) el.vmClearBtn.hidden = false;
     el.vmLine.innerHTML = '';
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'vm-chip';
@@ -828,6 +829,8 @@
       startKeepAlive();
       requestWakeLock();
       el.vmLine.hidden = true;
+      el.vmLine.innerHTML = '';
+      if (el.vmClearBtn) el.vmClearBtn.hidden = true;
       render();
     }
   }
@@ -883,7 +886,33 @@
     });
     el.codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom(); });
     el.backBtn.addEventListener('click', backHome);
-    el.leaveBtn.addEventListener('click', function () { var r = active(); if (r) leaveRoom(r.code); });
+    var armed = false, armTimer = null;
+    el.leaveBtn.addEventListener('click', function () {
+      var r = active(); if (!r) return;
+      if (!armed) {
+        armed = true;
+        el.leaveBtn.classList.add('is-armed');
+        el.leaveBtn.textContent = 'متأكد؟ دوس تاني';
+        clearTimeout(armTimer);
+        armTimer = setTimeout(function () {
+          armed = false; el.leaveBtn.classList.remove('is-armed'); el.leaveBtn.textContent = 'امسح الغرفة';
+        }, 3500);
+        return;
+      }
+      clearTimeout(armTimer); armed = false;
+      el.leaveBtn.classList.remove('is-armed');
+      el.leaveBtn.textContent = 'امسح الغرفة';
+      leaveRoom(r.code);
+      toast('الغرفة اتمسحت من عندك');
+    });
+
+    if (el.vmClearBtn) el.vmClearBtn.addEventListener('click', function () {
+      var r = active(); if (!r) return;
+      if (r.vmPlaying) { try { r.vmPlaying.pause(); } catch (e) {} }
+      r.vmIn = {};
+      el.vmLine.hidden = true; el.vmLine.innerHTML = '';
+      el.vmClearBtn.hidden = true;
+    });
     el.codeChip.addEventListener('click', function () {
       var r = active(); if (!r) return;
       var url = shareUrl(r.code);
