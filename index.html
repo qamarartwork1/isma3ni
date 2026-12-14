@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>هل تسمعني</title>
-<meta name="description" content="هل تسمعني — خط صوت مباشر بين تليفونين أو أكتر، بالكود، بدون تسجيل.">
+<meta name="description" content="هل تسمعني — ٤ حروف. غرفة. والكلام بالدور.">
 <meta name="theme-color" content="#080d11">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -27,42 +27,42 @@
         <span></span><span></span><span></span><span></span><span></span>
       </div>
       <h1>هل تسمعني</h1>
-      <p class="brand-sub">خط مفتوح بين تليفوناتك. واحد يفتح غرفة ويطلع ٤ حروف، والباقي يدخلوا بيها — وتتكلموا بالدور زي اللاسلكي.</p>
+      <p class="brand-sub">٤ حروف. غرفة. والكلام بالدور.</p>
     </header>
 
     <div class="card">
       <label class="field">
-        <span class="field-label">اسمك اللي هيبان للباقي</span>
-        <input id="name-input" type="text" maxlength="14" placeholder="زي ما تحب ينادوك" autocomplete="given-name" enterkeyhint="done">
+        <span class="field-label">اسمك</span>
+        <input id="name-input" type="text" maxlength="14" placeholder="اكتب اسمك" autocomplete="given-name" enterkeyhint="done">
       </label>
 
       <button id="create-btn" class="btn btn-primary" type="button">
-        <span class="btn-title">افتح غرفة</span>
-        <span class="btn-note">هتطلعلك ٤ حروف تبعتها لصحابك</span>
+        <span class="btn-title">افتح روم</span>
+        <span class="btn-note">٤ حروف وخلاص</span>
       </button>
 
-      <div class="or"><span>أو معاك كود؟</span></div>
+      <div class="or"><span>معاك كود؟</span></div>
 
       <div class="join-row">
         <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="4"
                placeholder="····" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="كود الغرفة">
-        <button id="join-btn" class="btn btn-ghost" type="button">يلا ندخل</button>
+        <button id="join-btn" class="btn btn-ghost" type="button">ادخل</button>
       </div>
       <p id="home-msg" class="msg" role="status"></p>
     </div>
 
     <section class="rooms">
-      <h2 class="section-title">غرفك المفتوحة</h2>
-      <p id="rooms-empty" class="rooms-empty">لسه مفيش غرف. افتح غرفة أو ادخل بكود — وهتفضل مستنياك هنا.</p>
+      <h2 class="section-title">روماتك</h2>
+      <p id="rooms-empty" class="rooms-empty">مفيش روم. افتح واحد.</p>
       <ul id="rooms-list" class="rooms-list"></ul>
     </section>
 
-    <button id="install-btn" class="install" type="button" hidden>حطّها على الشاشة الرئيسية</button>
+    <button id="install-btn" class="install" type="button" hidden>حطها على الشاشة</button>
 
     <ul class="facts">
-      <li>الصوت رايح جاي <b>بين التليفونات مباشرة</b> — مش عدّي على سيرفر.</li>
-      <li>وانت ساكت؟ مش بيسحب نت.</li>
-      <li>مجاني، من غير حساب ولا رقم.</li>
+      <li><b>مفيش سيرفر.</b> الصوت بينك وبينهم.</li>
+      <li><b>السكوت مجاني.</b> صفر نت.</li>
+      <li><b>مفيش حساب.</b> مفيش رقم.</li>
     </ul>
   </section>
 
@@ -73,7 +73,7 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <div class="room-id">
-        <span id="room-title" class="room-title">غرفة</span>
+        <span id="room-title" class="room-title">روم</span>
         <button id="code-chip" class="code-chip" type="button" title="انسخ كود الغرفة">
           <span id="code-value" class="code-value">····</span>
         </button>
@@ -83,7 +83,7 @@
       </button>
     </header>
 
-    <p id="room-status" class="room-status" role="status">بنجهز…</p>
+    <p id="room-status" class="room-status" role="status">لحظة…</p>
 
     <div id="line-wrap" class="line-wrap">
       <div id="line-track" class="line-track" aria-hidden="true">
@@ -110,20 +110,21 @@
               <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"></path>
             </svg>
           </span>
-          <span id="ptt-label" class="ptt-label">دوس واتكلم</span>
+          <span id="ptt-label" class="ptt-label">اتكلم</span>
         </span>
       </button>
 
-      <p class="ptt-hint">دوس واتكلم، سيب تسمع. وانت مش بتتكلم، مايكك مقفول.</p>
+      <p class="ptt-hint">دوس. اتكلم. سيب.</p>
+      <div id="waves" class="waves" aria-hidden="true"></div>
 
       <div class="vm-row"><div id="vm-line" class="vm-line" hidden></div><button id="vm-clear-btn" class="vm-clear" type="button" hidden>امسح</button></div>
     </div>
 
     <div class="room-actions">
-      <button id="notify-btn" class="pill" type="button">نبّهني لما حد يتكلم</button>
-      <button id="vm-btn" class="pill pill-rec" type="button">ابعت رسالة</button>
+      <button id="notify-btn" class="pill" type="button">نبّهني</button>
+      <button id="vm-btn" class="pill pill-rec" type="button">رسالة</button>
       <span id="vm-time" class="vm-time"></span>
-      <button id="leave-btn" class="pill pill-danger" type="button">امسح الغرفة</button>
+      <button id="leave-btn" class="pill pill-danger" type="button">امسح</button>
     </div>
 
     <footer class="room-foot">
