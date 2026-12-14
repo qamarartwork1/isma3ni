@@ -28,7 +28,7 @@
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time',
-     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'web-field', 'room-world', 'hint', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
+     'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'web-field', 'room-world', 'hint', 'room-foot', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
   }
@@ -914,7 +914,7 @@
     el.members.innerHTML = '';
     people.forEach(function (p) {
       var li = document.createElement('li');
-      li.className = 'sr-only';
+      li.className = 'pill' + (r.talker === p.id ? ' is-talking' : '');
       li.textContent = p.name + (r.talker === p.id ? ' بيتكلم' : '');
       el.members.appendChild(li);
     });
@@ -923,6 +923,7 @@
       el.lineWrap.classList.toggle('is-live', r.members.size > 0 && !r.talker);
       el.lineWrap.classList.toggle('is-talking', !!r.talker);
       el.lineWrap.classList.toggle('is-collective', r.members.size + 1 >= 3);
+      if (el.roomFoot) el.roomFoot.classList.toggle('is-weak', !!r.weak);
       if (window.WORLD && window.WORLD.set) {
         window.WORLD.set(r.talker ? 'talk' : (r.members.size + 1 >= 3 ? 'group' : (r.weak ? 'void' : 'idle')), 0.5, 0.30);
       }
@@ -957,6 +958,8 @@
 
   function openRoomScreen() {
     S.mode = 'room';
+    if (el.hint) el.hint.classList.remove('show');
+    if (window.WORLD) window.WORLD.orbY = 0.600;
     el.screenHome.classList.remove('is-active');
     el.screenRoom.classList.add('is-active');
     var r = active();
@@ -974,6 +977,7 @@
   }
   function backHome() {
     S.mode = 'home';
+    if (window.WORLD) window.WORLD.orbY = 0.410;
     el.screenRoom.classList.remove('is-active');
     el.screenHome.classList.add('is-active');
     renderHome();
@@ -1085,7 +1089,7 @@
       });
     }
     setTimeout(function () {
-      if (!hintSeen('home')) hint('دوس على البلورة تفتح روم · الكود ٤ حروف ويدخلك لوحده', 7000);
+      if (!hintSeen('home')) hint('دوس على البلورة تفتح روم · والكود يدخلك لوحده', 7000);
     }, 2400);
 
     el.createBtn.addEventListener('click', createRoom);
