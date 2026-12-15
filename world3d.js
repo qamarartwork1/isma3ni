@@ -341,6 +341,7 @@
   var DBG = (location.search.match(/dbg=(\w+)/) || [])[1] || '';
   var t = 0, last = 0, raf = null, running = false, frames = 0, fpsT = 0, quality = DBG === 'bloom0' ? 1 : 2;
   function frame(now) {
+    if (S.throttle) { last = now; if (!reduce) raf = requestAnimationFrame(frame); return; }   // الكلام شغال: منرسمش
     var dt = last ? Math.min((now - last) / 1000, 0.05) : 0.016;
     last = now; t += dt; U.uTime = t;
     U.uHot += ((S.state === 'talk' ? 1 : 0) - U.uHot) * 0.12;
