@@ -711,6 +711,7 @@
     clearTimeout(r.heardTimer);
     r.heardTimer = setTimeout(function () {
       if (S.active !== r.code) return;
+      if (r.members.size === 0) return;          // لوحدك في الروم: مفيش حد يسمعك، ومفيش إيصال أصلاً
       if (r.heardAt && r.heardAt >= burst) showReceipt('سمعك', false);
       else { showReceipt('مسمعكش', true); try { REC.fail(); } catch (e) {} }
     }, 3200);
