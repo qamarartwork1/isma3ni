@@ -212,7 +212,25 @@
         var inp = ev.inputBuffer.getChannelData(0), n8 = inp.length >> 1;
         var out = new ArrayBuffer(8 + n8), dv = new DataView(out), u8 = new Uint8Array(out, 8);
         dv.setFloat64(0, abs());
-        for (var i = 0; i < n8; i++) { var v = (inp[i * 2] + inp[i * 2 + 1]) * 0.5; u8[i] = lin2ulaw(Math.round(Math.max(-1, Math.min(1, v)) * 32767)); }
+        // مستوى المايك الحقيقي: بنقيس قبل أي معالجة
+        var pk = 0, sq = 0, opk = 0;
+        for (var k = 0; k < inp.length; k++) { var a = inp[k] < 0 ? -inp[k] : inp[k]; if (a > pk) pk = a; sq += inp[k] * inp[k]; }
+        var rms = Math.sqrt(sq / inp.length);
+        R.capPeak = pk; R.capRms = rms; R.outPeak = opk;
+        if (!R.gain) R.gain = 1;
+        if (rms > 0.0005) {                       // تحكم تلقائي في المستوى: صوت واطي يترفع، عالي ينزل
+          var want = 0.12 / rms;
+          want = Math.max(0.7, Math.min(6, want));
+          R.gain = R.gain * 0.85 + want * 0.15;
+        }
+        if (pk > 0.001) R.gain = Math.min(R.gain, 0.95 / pk);   // عمره ما يقصّ الإشارة
+        R.gainUsed = R.gain;
+        for (var i = 0; i < n8; i++) {
+          var x0 = inp[i * 2], x1 = inp[i * 2 + 1], x2 = (i * 2 + 2 < inp.length) ? inp[i * 2 + 2] : x1;
+          var v = (x0 * 0.25 + x1 * 0.5 + x2 * 0.25) * R.gain;   // تنعيم قبل التنزيل لـ 8k: مش بناخد كل تاني عينة وبس
+          var av = v < 0 ? -v : v; if (av > opk) opk = av;
+          u8[i] = lin2ulaw(Math.round(Math.max(-1, Math.min(1, v)) * 32767));
+        }
         R.bytes += out.byteLength;
         if (R.ws && R.ws.readyState === 1) { sendFrame(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); }
         else if (R.queue.length < 900) R.queue.push(out);   // بيتخزن لحد ما الخط يرجع
