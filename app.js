@@ -1439,23 +1439,35 @@
     }
     return best;
   }
-  // نبضة واحدة واطية ومستديرة: تتحس في الصدر، ومش بتغطي الكلام (تحت ٢٢٠ هرتز)
+  // نبضة: جسم واطي + توافقي سريع الزوال، عشان تتسمع على سماعة موبايل مش تتخيّل
   function pulse(me, ctx) {
     ctx = ctx || SCAN.ctx; if (!ctx) return null;
     try {
       var t = ctx.currentTime;
-      var o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(me ? 152 : 138, t);
-      o.frequency.exponentialRampToValueAtTime(me ? 92 : 84, t + 0.09);
-      lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.7;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.085, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.26);
-      o.connect(g); g.connect(lp); lp.connect(ctx.destination);
-      o.start(t); o.stop(t + 0.30);
+      var body = ctx.createOscillator(), bodyG = ctx.createGain();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(me ? 210 : 196, t);
+      body.frequency.exponentialRampToValueAtTime(me ? 148 : 138, t + 0.07);
+      bodyG.gain.setValueAtTime(0.0001, t);
+      bodyG.gain.exponentialRampToValueAtTime(0.160, t + 0.010);
+      bodyG.gain.exponentialRampToValueAtTime(0.0004, t + 0.15);
+
+      var harm = ctx.createOscillator(), harmG = ctx.createGain();
+      harm.type = 'sine';
+      harm.frequency.setValueAtTime(me ? 420 : 392, t);
+      harm.frequency.exponentialRampToValueAtTime(me ? 296 : 276, t + 0.05);
+      harmG.gain.setValueAtTime(0.0001, t);
+      harmG.gain.exponentialRampToValueAtTime(0.070, t + 0.008);
+      harmG.gain.exponentialRampToValueAtTime(0.0003, t + 0.075);
+
+      var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 120; hp.Q.value = 0.7;
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.6;
+      body.connect(bodyG); harm.connect(harmG);
+      bodyG.connect(hp); harmG.connect(hp); hp.connect(lp); lp.connect(ctx.destination);
+      body.start(t); body.stop(t + 0.20);
+      harm.start(t); harm.stop(t + 0.12);
       try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
-      return { f0: me ? 152 : 138, f1: me ? 92 : 84, peak: 0.085, dur: 0.26 };
+      return { f0: me ? 210 : 196, f1: me ? 148 : 138, h0: me ? 420 : 392, peak: 0.23, dur: 0.15 };
     } catch (e) { return null; }
   }
   function lockBlip(me) { pulse(me); }
