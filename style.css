@@ -172,6 +172,12 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .room-id{display:flex;flex-direction:column;align-items:center;gap:2px}
 .room-title{display:none}
 .code-chip{background:none;border:0;padding:0;cursor:pointer}
+.lvls{display:flex;gap:14px;justify-content:center;align-items:center;margin-top:6px;opacity:.55}
+.lvl{position:relative;width:86px;height:4px;border-radius:99px;background:#16232a;overflow:hidden}
+.lvl i{position:absolute;inset:0;width:0%;background:var(--mint);border-radius:99px;transition:width .08s linear}
+.lvl b{position:absolute;top:8px;left:0;right:0;text-align:center;font-size:8.5px;font-weight:500;color:var(--ink-3)}
+.diag{margin:12px 4px 0;padding:10px 12px;border:1px solid #1b2a2f;border-radius:12px;background:#0b1317;color:#9fb3ad;
+  font-size:10.5px;line-height:1.6;direction:ltr;text-align:left;white-space:pre-wrap;max-height:180px;overflow:auto}
 .gate-mini{margin-top:18px;opacity:.72}
 .gate-mini .field-label{font-size:11px;color:var(--ink-3)}
 .gate-mini .code-input{max-width:none;flex:1 1 auto;font-size:17px;letter-spacing:.14em}
