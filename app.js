@@ -243,6 +243,8 @@
     r.members.forEach(function (m, id) { dropMember(r, id); });
     clearTimeout(r.hostTimer);
     clearTimeout(r.connectTimer);
+    clearTimeout(r.relayTimer);
+    stopRelay(r);
     stopStats(r);
     destroyPeer(r);
     if (!keepEntry) { S.rooms.delete(code); saveRooms(); }
@@ -565,6 +567,7 @@
     if (r.talker && r.talker !== r.myId) { toast('لحظة — حد على الهوا'); return; }
     r.talker = r.myId; r.talkHintAt = nowMs();
     micOn(r, true);
+    if (r.relayMode && window.RELAY) { try { window.RELAY.talk(true); } catch (e) {} }
     sendTalk(r, true);
     render();
   }
@@ -573,6 +576,7 @@
     if (r.talker !== r.myId) return;
     r.talker = null;
     micOn(r, false);
+    if (r.relayMode && window.RELAY) { try { window.RELAY.talk(false); } catch (e) {} }
     sendTalk(r, false);
     render();
   }
@@ -1015,12 +1019,36 @@
     var reconnecting = !r.isDir && !r.hostGone && !!r.hostDownAt && !(r.hostConn && r.hostConn.open);
     status(r.hostGone ? 'اللي فتح الروم خرج'
       : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
-      : n + ' على الخط');
+      : n + ' على الخط' + (r.relayMode ? ' • ريلاي' : ''));
     lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
   }
 
   function initOrb() {
     if (window.WORLD && S.mode !== 'room') window.WORLD.orbY = homeOrbY();
+  }
+  var RELAY_WAIT = 7000;
+  function relayMaybe(r) {
+    if (!r || r.role !== 'host' || r.relayMode || r.relayTried) return;
+    var ready = false;
+    r.members.forEach(function (m) { if (m.call && m.call.peerConnection && m.call.peerConnection.connectionState === 'connected') ready = true; });
+    if (ready) return;
+    r.relayTried = true;
+    startRelay(r);
+  }
+  function startRelay(r) {
+    if (!window.RELAY || r.relayMode) return;
+    r.relayMode = true;
+    if (S.localStream) { try { window.RELAY.start(r.code, S.localStream); } catch (e) {} }
+    else {
+      getMic().then(function () { if (r.relayMode && window.RELAY && S.localStream) window.RELAY.start(r.code, S.localStream); }).catch(function () {});
+    }
+    if (S.active === r.code) status('على الريلاي — الخط ماشي');
+    render();
+  }
+  function stopRelay(r) {
+    if (!r || !r.relayMode) return;
+    r.relayMode = false;
+    try { if (window.RELAY) window.RELAY.stop(); } catch (e) {}
   }
   function openRoomScreen() {
     S.mode = 'room';
@@ -1036,6 +1064,9 @@
       setupMediaSession(r);
       startKeepAlive();
       requestWakeLock();
+      clearTimeout(r.relayTimer);
+      if (new URLSearchParams(location.search).get('relay') === '1') { startRelay(r); }
+      else { r.relayTimer = setTimeout(function () { if (S.rooms.has(r.code)) relayMaybe(r); }, RELAY_WAIT); }
       el.vmLine.hidden = true;
       el.vmLine.innerHTML = '';
       if (el.vmClearBtn) el.vmClearBtn.hidden = true;
