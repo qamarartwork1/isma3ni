@@ -1439,18 +1439,26 @@
     }
     return best;
   }
-  function lockBlip(me) {
+  // نبضة واحدة واطية ومستديرة: تتحس في الصدر، ومش بتغطي الكلام (تحت ٢٢٠ هرتز)
+  function pulse(me, ctx) {
+    ctx = ctx || SCAN.ctx; if (!ctx) return null;
     try {
-      var ctx = SCAN.ctx; if (!ctx) return;
-      var o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = me ? 523 : 392;
-      g.gain.value = 0; o.connect(g); g.connect(ctx.destination);
       var t = ctx.currentTime;
-      g.gain.setTargetAtTime(0.06, t, 0.01);
-      g.gain.setTargetAtTime(0, t + 0.08, 0.06);
-      o.start(t); o.stop(t + 0.35);
-    } catch (e) {}
+      var o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(me ? 152 : 138, t);
+      o.frequency.exponentialRampToValueAtTime(me ? 92 : 84, t + 0.09);
+      lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.7;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.085, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.26);
+      o.connect(g); g.connect(lp); lp.connect(ctx.destination);
+      o.start(t); o.stop(t + 0.30);
+      try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
+      return { f0: me ? 152 : 138, f1: me ? 92 : 84, peak: 0.085, dur: 0.26 };
+    } catch (e) { return null; }
   }
+  function lockBlip(me) { pulse(me); }
 
   function scanStart(e) {
     scanAudio();
@@ -1509,7 +1517,7 @@
 
   window.__hts = {
     getPcs: function () { var r = active(); var out = []; if (r) r.members.forEach(function (m) { if (m.call && m.call.peerConnection) out.push(m.call.peerConnection); }); return out; },
-    S: S, active: active, bandOf: bandOf, lockBand: lockBand, renderBands: renderBands, enterRoom: enterRoom, leaveRoom: leaveRoom, switchRoom: switchRoom,
+    S: S, active: active, pulse: pulse, bandOf: bandOf, lockBand: lockBand, renderBands: renderBands, enterRoom: enterRoom, leaveRoom: leaveRoom, switchRoom: switchRoom,
     createRoom: createRoom, joinRoom: joinRoom, requestTalk: requestTalk, releaseTalk: releaseTalk,
     toggleRec: toggleRec, tuneOpus: tuneOpus, render: render, renderHome: renderHome
   };
