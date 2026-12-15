@@ -29,11 +29,17 @@
     R.ws.onerror = function () {};
     R.ws.onmessage = function (e) {
       if (typeof e.data === 'string') {
-        try { var m = JSON.parse(e.data); if (m.t === 'pong') { R.rtt = abs() - m.at; R.jitter = Math.max(100, Math.min(600, Math.round(R.rtt * 0.9))); } } catch (err) {}
+        try {
+          var m = JSON.parse(e.data);
+          if (m.t === 'pong') { R.rtt = abs() - m.at; R.jitter = Math.max(100, Math.min(600, Math.round(R.rtt * 0.9))); }
+          else if (m.t === 'talk') { if (R.onTalk) R.onTalk(!!m.on); }
+          else if (m.t === 'heard') { if (R.onHeard) R.onHeard(m); }
+        } catch (err) {}
         return;
       }
       var dv = new DataView(e.data), ts = dv.getFloat64(0), u8 = new Uint8Array(e.data, 8);
       R.recv++;
+      if (R.onFrame) { try { R.onFrame(); } catch (err) {} }
       if (!R.ctx) return;
       var now = abs(); if (R.playAt < now) R.playAt = now + R.jitter;
       var buf = R.ctx.createBuffer(1, u8.length, OUT_SR), ch = buf.getChannelData(0);
@@ -81,8 +87,10 @@
   }
   function talk(on) {
     R.on = !!on;
+    try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify({ t: 'talk', on: !!on })); } catch (e) {}
     if (on && R.ctx && R.ctx.state === 'suspended') R.ctx.resume().catch(function () {});
   }
 
-  window.RELAY = { start: start, stop: stop, talk: talk, state: R, url: URL_BASE };
+  function heard() { try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify({ t: 'heard' })); } catch (e) {} }
+  window.RELAY = { start: start, stop: stop, talk: talk, heard: heard, state: R, url: URL_BASE };
 })();
