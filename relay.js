@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var URL_BASE = 'wss://isma3ni-relay.onrender.com/rtc';
-  var SR = 16000, OUT_SR = 8000;
+  var SR = 16000, OUT_SR = 8000, FRAME = 128;   // 128 عينة = 16ms عند 8k → ~62 إطار/ثانية مهما كانت سرعة الجهاز
   var R = { ws: null, on: false, code: null, burst: [], coldAtTalk: false, resendT: null, acked: false, keys: [], chain: null, ctx: null, src: null, proc: null, playAt: 0,
             jitter: 120, rtt: 0, queue: [], mode: 'idle', bytes: 0, sent: 0, recv: 0, stop: false };
 
@@ -157,8 +157,10 @@
     var iv = new Uint8Array(12);
     (window.crypto || window.msCrypto).getRandomValues(iv);
     var copy = new Uint8Array(plain);
+    var t0 = performance.now();
     R.chain = (R.chain || Promise.resolve()).then(function () {
       return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, R.keys[R.sendIdx] || R.keys[0], copy).then(function (ct) {
+        var dt = performance.now() - t0; R.encMax = Math.max(R.encMax || 0, dt); R.encLast = dt;
         var out = new Uint8Array(12 + ct.byteLength);
         out.set(iv, 0); out.set(new Uint8Array(ct), 12);
         if (R.ws && R.ws.readyState === 1) { try { R.ws.send(out); } catch (e) {} }
@@ -174,7 +176,8 @@
     if (R.code === code && R.ws && R.ws.readyState <= 1 && !R.stop) return;   // متوصلين أو بنتوصل: مفيش سوكت تاني
     stop();
     R.stop = false; R.code = code; R.name = name || ''; R.playAt = 0; R.queue = [];
-    R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0; R.startedAt = Date.now(); R.opened = false; R.slow = false; R.slowHard = false;
+    R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0; R.acc = []; R.startedAt = Date.now(); R.opened = false; R.slow = false; R.slowHard = false;
+    if (!R.fpsT) R.fpsT = setInterval(function () { R.fpsSent = R.fpsN || 0; R.fpsN = 0; }, 1000);
     if (!R.monitor) R.monitor = setInterval(function () {
       if (!R.code || R.stop) return;
       var age = Date.now() - (R.startedAt || Date.now());
@@ -187,6 +190,13 @@
     Promise.all(want.map(function (b) { return importKey(b); })).then(function (ks) {
       R.keys = ks.filter(function (k) { return !!k; });
     });
+    try {
+      R.longTasks = 0; R.longMax = 0;
+      if (window.PerformanceObserver) {
+        R.po = new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { R.longTasks++; if (e.duration > R.longMax) R.longMax = e.duration; }); });
+        R.po.observe({ entryTypes: ['longtask'] });
+      }
+    } catch (e) {}
     R.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
     try {
       R.an = R.ctx.createAnalyser(); R.an.fftSize = 256; R.an.connect(R.ctx.destination);
@@ -209,9 +219,10 @@
       var silent = R.ctx.createGain(); silent.gain.value = 0;
       R.proc.onaudioprocess = function (ev) {
         if (!R.on) return;
-        var inp = ev.inputBuffer.getChannelData(0), n8 = inp.length >> 1;
-        var out = new ArrayBuffer(8 + n8), dv = new DataView(out), u8 = new Uint8Array(out, 8);
-        dv.setFloat64(0, abs());
+        var inp = ev.inputBuffer.getChannelData(0);
+        var ratio = Math.max(1, Math.round((R.ctx.sampleRate || SR) / OUT_SR));   // النسبة الحقيقية مش ٢ على العموم
+        R.ratio = ratio; R.ctxRate = R.ctx.sampleRate;
+        var nOut = Math.floor(inp.length / ratio);
         // مستوى المايك الحقيقي: بنقيس قبل أي معالجة
         var pk = 0, sq = 0, opk = 0;
         for (var k = 0; k < inp.length; k++) { var a = inp[k] < 0 ? -inp[k] : inp[k]; if (a > pk) pk = a; sq += inp[k] * inp[k]; }
@@ -220,20 +231,28 @@
         if (!R.gain) R.gain = 1;
         if (rms > 0.0005) {                       // تحكم تلقائي في المستوى: صوت واطي يترفع، عالي ينزل
           var want = 0.12 / rms;
-          want = Math.max(0.7, Math.min(6, want));
+          want = Math.max(1, Math.min(6, want));   // بيرفع الصوت الواطي بس — عمره ما بينزّل صوت طبيعي
           R.gain = R.gain * 0.85 + want * 0.15;
         }
         if (pk > 0.001) R.gain = Math.min(R.gain, 0.95 / pk);   // عمره ما يقصّ الإشارة
         R.gainUsed = R.gain;
-        for (var i = 0; i < n8; i++) {
-          var x0 = inp[i * 2], x1 = inp[i * 2 + 1], x2 = (i * 2 + 2 < inp.length) ? inp[i * 2 + 2] : x1;
-          var v = (x0 * 0.25 + x1 * 0.5 + x2 * 0.25) * R.gain;   // تنعيم قبل التنزيل لـ 8k: مش بناخد كل تاني عينة وبس
+        for (var i = 0; i < nOut; i++) {
+          var sum = 0, base = i * ratio;
+          for (var j = 0; j < ratio; j++) sum += inp[base + j] || 0;
+          var v = (sum / ratio) * R.gain;                        // متوسط قبل التنزيل = فلتر ضد التداخل
           var av = v < 0 ? -v : v; if (av > opk) opk = av;
-          u8[i] = lin2ulaw(Math.round(Math.max(-1, Math.min(1, v)) * 32767));
+          R.acc.push(lin2ulaw(Math.round(Math.max(-1, Math.min(1, v)) * 32767)));
         }
-        R.bytes += out.byteLength;
-        if (R.ws && R.ws.readyState === 1) { sendFrame(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); }
-        else if (R.queue.length < 900) R.queue.push(out);   // بيتخزن لحد ما الخط يرجع
+        R.outPeak = opk;
+        while (R.acc.length >= FRAME) {
+          var chunk = R.acc.splice(0, FRAME);
+          var out = new ArrayBuffer(8 + FRAME), dv = new DataView(out), u8 = new Uint8Array(out, 8);
+          dv.setFloat64(0, abs());
+          for (var q = 0; q < FRAME; q++) u8[q] = chunk[q];
+          R.bytes += out.byteLength;
+          if (R.ws && R.ws.readyState === 1) { R.ft = R.ft || []; R.ft.push(performance.now()); if (R.ft.length > 400) R.ft.shift(); R.fpsN = (R.fpsN || 0) + 1; sendFrame(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); }
+          else if (R.queue.length < 900) R.queue.push(out);
+        }
       };
       R.src.connect(R.proc); R.proc.connect(silent); silent.connect(R.ctx.destination);
     } catch (e) {}
