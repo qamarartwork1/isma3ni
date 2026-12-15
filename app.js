@@ -695,6 +695,7 @@
     if (r.rec) return;
     if (r.talker && r.talker !== r.myId) { toast('لحظة — حد على الهوا'); return; }
     r.talker = r.myId; r.talkHintAt = nowMs();
+    if (window.WORLD) window.WORLD.throttle = 1;   // وقت الكلام: العالم يقف ثابت عشان خيط الصوت
     r.burstStart = nowMs(); r.heardAt = 0;
     micOn(r, true);
     if (r.relayMode && window.RELAY) { try { window.RELAY.talk(true); } catch (e) {} }
@@ -702,6 +703,7 @@
     render();
   }
   function releaseTalk() {
+    if (window.WORLD) window.WORLD.throttle = 0;
     var r = active(); if (!r) return;
     if (r.talker !== r.myId) return;
     r.talker = null;
@@ -1163,7 +1165,7 @@
       if (el.diag && !el.diag.hidden && RS) {
         el.diag.textContent = [
           'relay: ' + (RS.mode || '-') + ' ws=' + (RS.ws ? RS.ws.readyState : -1),
-          'ctx: ' + (RS.ctx ? RS.ctx.state : '-') + '  rate=' + (RS.ctxRate || (RS.ctx ? RS.ctx.sampleRate : '-')) + '  ratio=' + (RS.ratio || '-'),
+          'ctx: ' + (RS.ctx ? RS.ctx.state : '-') + '  rate=' + (RS.ctxRate || (RS.ctx ? RS.ctx.sampleRate : '-')) + '  ratio=' + (RS.ratio || '-') + '  cap=' + (RS.cap || '-'),
           'frames out: ' + (RS.sent || 0) + '   in: ' + (RS.recv || 0) + '  dup: ' + (RS.dup || 0) + '  bad: ' + (RS.bad || 0),
           'sent fps: ' + (RS.fpsSent || 0) + '   frame bytes: ' + (RS.bytes && RS.sent ? Math.round(RS.bytes / RS.sent) : '-'),
           'mic peak: ' + (RS.capPeak || 0).toFixed(3) + '  rms: ' + (RS.capRms || 0).toFixed(3) + '  gain: ' + (RS.gainUsed || 1).toFixed(2),
