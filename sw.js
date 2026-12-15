@@ -1,7 +1,7 @@
 /* © 2026 أحمد قمر — كل الحقوق محفوظة. ممنوع النسخ أو التعديل أو إعادة التوزيع من غير إذن مكتوب. الترخيص التجاري: qamarartwork@gmail.com */
 /* كاش بسيط: الملفات بتتحمل مرة واحدة وبعدها بتفتح من الجهاز */
-var CACHE = 'hts-v42';
-var FILES = ['./', 'index.html', 'style.css', 'app.js', 'peerjs.min.js', 'world3d.js', 'relay.js', 'manifest.webmanifest', 'icon.svg', 'LICENSE'];
+var CACHE = 'hts-v44';
+var FILES = ['./', 'index.html', 'style.css', 'app.js', 'peerjs.min.js', 'world3d.js', 'relay.js', 'manifest.webmanifest', 'icon.svg', 'icon-maskable.svg', 'LICENSE'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
