@@ -162,7 +162,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 #screen-room{gap:0}
 .room-head{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;
-  padding-top:2px;
+  padding-top:2px;position:relative;z-index:20;
 }
 .icon-btn{
   background:none;border:0;padding:8px;margin:0;color:var(--ink-2);cursor:pointer;
@@ -323,16 +323,17 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 }
 .splash-net{display:none}
 
+
 .dial{
   margin:0;
-  position:fixed;left:0;right:0;top:30vh;
+  position:fixed;left:0;right:0;top:63vh;
   display:flex;align-items:baseline;justify-content:center;gap:5px;
   font-size:11px;font-weight:600;color:var(--mint);opacity:0;
   transition:opacity var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
   font-variant-numeric:tabular-nums;pointer-events:none;
 }
 .dial.is-on{opacity:.92}
-.dial-u{font-size:9.5px;font-weight:500;color:var(--ink-3)}
+.dial-l{font-size:9.5px;font-weight:500;color:var(--ink-3);letter-spacing:0}
 #dial-freq{direction:ltr;unicode-bidi:isolate}
 
 /* ============================================================
