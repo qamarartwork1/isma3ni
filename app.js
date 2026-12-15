@@ -248,6 +248,59 @@
     });
   }
 
+
+  // ---------- مسجّل الجلسة: أرقام حقيقية تقراها من الجهاز ----------
+  var REC = (function () {
+    var K = 'hts_session', cur = null, t = null, warned = false;
+    function load() { try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { return null; } }
+    function save() { try { localStorage.setItem(K, JSON.stringify(cur)); } catch (e) {} }
+    function sample() {
+      if (!cur) return;
+      var R = window.RELAY && window.RELAY.state;
+      cur.dur = Math.round((Date.now() - cur.start) / 1000);
+      cur.now = Date.now();
+      if (R) {
+        cur.sent = R.sent || 0; cur.recv = R.recv || 0; cur.bad = R.bad || 0;
+        cur.resends = R.resends || 0; cur.reconnects = R.reconnects || 0; cur.mode = R.mode || '';
+      }
+      try {
+        if (performance.memory) {
+          var h = performance.memory.usedJSHeapSize / 1048576;
+          cur.heap = +h.toFixed(2);
+          if (!cur.heapPeak || h > cur.heapPeak) cur.heapPeak = +h.toFixed(2);
+        }
+      } catch (e) {}
+      try {
+        if (window.WORLD && window.WORLD.fps != null) {
+          var f = window.WORLD.fps;
+          cur.fpsN = (cur.fpsN || 0) + 1; cur.fpsSum = (cur.fpsSum || 0) + f;
+          cur.fpsMin = cur.fpsMin == null ? f : Math.min(cur.fpsMin, f);
+          cur.fps = +(cur.fpsSum / cur.fpsN).toFixed(1);
+        }
+      } catch (e) {}
+      if (!warned && ((cur.bad || 0) > 0 || (cur.receiptFails || 0) > 0 || (cur.reconnects || 0) > 2)) {
+        warned = true;
+        try { hint('فيه حاجة مش مظبوطة في الخط — التفاصيل في سجل الجلسة', 7000); } catch (e) {}
+      }
+      save();
+    }
+    function begin(code) {
+      var prev = load();
+      if (prev && !prev.end && (Date.now() - (prev.now || prev.start)) < 6 * 3600e3) {
+        cur = prev; cur.resumed = (cur.resumed || 0) + 1;
+      } else {
+        cur = { start: Date.now(), code: code, sent: 0, recv: 0, bad: 0, resends: 0, reconnects: 0, receiptFails: 0, resumed: 0 };
+      }
+      cur.code = code; cur.startedAt = new Date(cur.start).toISOString(); save();
+      if (!t) t = setInterval(sample, 5000);
+      sample();
+    }
+    function end() { if (cur) { cur.end = Date.now(); sample(); } }
+    function fail() { if (cur) { cur.receiptFails = (cur.receiptFails || 0) + 1; save(); } }
+    return { begin: begin, end: end, fail: fail, get: load };
+  })();
+  window.__htsSession = function () { return REC.get(); };
+
   // ---------- غرفة ----------
   function newRoom(code, name) {
     return {
@@ -281,6 +334,7 @@
     }
     S.active = code;
     openRoomScreen();
+    try { REC.begin(code); } catch (e) {}
   }
 
   function leaveRoom(code, keepEntry) {
@@ -291,6 +345,7 @@
     clearTimeout(r.connectTimer);
     clearTimeout(r.relayTimer);
     stopRelay(r);
+    try { REC.end(); } catch (e) {}
     stopStats(r);
     destroyPeer(r);
     if (!keepEntry) { S.rooms.delete(code); saveRooms(); }
@@ -633,7 +688,7 @@
     r.heardTimer = setTimeout(function () {
       if (S.active !== r.code) return;
       if (r.heardAt && r.heardAt >= burst) showReceipt('سمعك', false);
-      else showReceipt('مسمعكش', true);
+      else { showReceipt('مسمعكش', true); try { REC.fail(); } catch (e) {} }
     }, 3200);
     micOn(r, false);
     if (r.relayMode && window.RELAY) { try { window.RELAY.talk(false); } catch (e) {} }
