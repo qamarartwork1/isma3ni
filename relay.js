@@ -177,7 +177,7 @@
     stop();
     R.stop = false; R.code = code; R.name = name || ''; R.playAt = 0; R.queue = [];
     R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0; R.acc = []; R.startedAt = Date.now(); R.opened = false; R.slow = false; R.slowHard = false;
-    if (!R.fpsT) R.fpsT = setInterval(function () { R.fpsSent = R.fpsN || 0; R.fpsN = 0; }, 1000);
+    if (!R.fpsT) R.fpsT = setInterval(function () { if (R.fpsN) { R.fpsSent = R.fpsN; R.fpsN = 0; } }, 1000);   // بيسيب آخر ثانية فيها كلام
     if (!R.monitor) R.monitor = setInterval(function () {
       if (!R.code || R.stop) return;
       var age = Date.now() - (R.startedAt || Date.now());
