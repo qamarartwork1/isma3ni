@@ -1458,6 +1458,7 @@
     if (el.roomStatus) el.roomStatus.addEventListener('click', function () {
       if (!el.diag) return;
       el.diag.hidden = !el.diag.hidden;
+      if (el.hint) { el.hint.classList.remove('show'); el.hint.style.display = el.diag.hidden ? '' : 'none'; }
       render();
     });
     el.backBtn.addEventListener('click', backHome);
