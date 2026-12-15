@@ -138,14 +138,19 @@
     clearTimeout(R.openT);
     R.openT = setTimeout(function () {
       if (R.opened || !R.ws || R.ws.readyState === 1) return;
-      R.slow = true;
+      R.slow = true;                                       // بطيء بس لسه بنحاول — مش بنقفل السوكت
+      if (R.onState) { try { R.onState('slow'); } catch (e) {} }
+    }, 6000);
+    R.openHardT = setTimeout(function () {                 // الرندر الحر بياخد لحد ٥٠ ثانية يصحى
+      if (R.opened || !R.ws || R.ws.readyState === 1) return;
       R.openRetry = (R.openRetry || 0) + 1;
       try { R.ws.close(); } catch (e) {}
-      if (R.openRetry <= 1) setTimeout(connect, 400);     // محاولة تانية بسرعة
-    }, 6000);
-    R.ws.onopen = function () { if (R.onState) { try { R.onState('open'); } catch (e) {} } R.opened = true; R.slow = false; R.slowHard = false; clearTimeout(R.openT); R.openRetry = 0; R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
+      if (R.openRetry <= 4) setTimeout(connect, 2000);
+    }, 45000);
+    R.ws.onopen = function () { if (R.onState) { try { R.onState('open'); } catch (e) {} } R.opened = true; R.slow = false; R.slowHard = false; clearTimeout(R.openT); clearTimeout(R.openHardT); R.openRetry = 0; R.retryN = 0; R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
       try { R.ws.send(JSON.stringify({ t: 'ping', at: abs() })); } catch (e) {} }, 2500); };
-    R.ws.onclose = function () { if (R.onState) { try { R.onState('close'); } catch (e) {} } R.mode = 'down'; R.reconnects = (R.reconnects || 0) + 1; if (!R.stop) setTimeout(connect, 1500); };
+    R.ws.onclose = function () { if (R.onState) { try { R.onState('close'); } catch (e) {} } R.mode = 'down'; R.reconnects = (R.reconnects || 0) + 1; clearTimeout(R.openT); clearTimeout(R.openHardT);
+      if (!R.stop) { R.retryN = (R.retryN || 0) + 1; setTimeout(connect, Math.min(30000, 1500 * Math.pow(2, R.retryN - 1))); } };   // ١٫٥ → ٣ → ٦ → ١٢ → ٣٠ ثانية
     R.ws.onerror = function () { if (R.onState) { try { R.onState('error'); } catch (e) {} } };
     R.ws.onmessage = function (e) {
       if (typeof e.data === 'string') {
@@ -155,7 +160,7 @@
           else if (m.t === 'talk') { if (R.onTalk) R.onTalk(!!m.on); }
           else if (m.t === 'heard') { R.acked = true; clearTimeout(R.resendT); if (R.onHeard) R.onHeard(m); }
           else if (m.t === 'knock') { if (R.onKnock) R.onKnock(m); }
-          else if (m.t === 'blocked') { R.blocked = true; if (R.onBlocked) R.onBlocked(); }
+          else if (m.t === 'blocked') { R.blocked = true; R.retryN = 4; if (R.onBlocked) R.onBlocked(); }
           else if (m.t === 'join') { R.pending++; if (R.keys.length > 1) { R.sendIdx = R.keys.length - 1; sendKeyTo(); } }
           else if (m.t === 'key') { gotKey(m.v); }
           else if (m.t === 'keyok') { if (R.pending > 0) R.pending--; if (R.pending === 0 && R.keys.length > 1) R.sendIdx = 0; }
