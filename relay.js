@@ -34,6 +34,7 @@
           if (m.t === 'pong') { R.rtt = abs() - m.at; R.jitter = Math.max(100, Math.min(600, Math.round(R.rtt * 0.9))); }
           else if (m.t === 'talk') { if (R.onTalk) R.onTalk(!!m.on); }
           else if (m.t === 'heard') { if (R.onHeard) R.onHeard(m); }
+          else if (m.t === 'knock') { if (R.onKnock) R.onKnock(m); }
         } catch (err) {}
         return;
       }
@@ -91,6 +92,7 @@
     if (on && R.ctx && R.ctx.state === 'suspended') R.ctx.resume().catch(function () {});
   }
 
+  function knock(msg) { try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify(msg || { t: 'knock' })); } catch (e) {} }
   function heard() { try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify({ t: 'heard' })); } catch (e) {} }
-  window.RELAY = { start: start, stop: stop, talk: talk, heard: heard, state: R, url: URL_BASE };
+  window.RELAY = { start: start, stop: stop, talk: talk, heard: heard, knock: knock, state: R, url: URL_BASE };
 })();
