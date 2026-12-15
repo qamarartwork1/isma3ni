@@ -87,9 +87,14 @@
       playPlain(raw);
     };
   }
+  var SEEN = {}, SEEN_N = 0;
   function playPlain(bytes) {
     if (!bytes || bytes.length < 9) return;
     var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var tsKey = dv.getFloat64(0).toFixed(3);
+    if (SEEN[tsKey]) { R.dup = (R.dup || 0) + 1; return; }   // نفس الإطار وصل مرتين: بنشغّله مرة
+    SEEN[tsKey] = 1;
+    if (++SEEN_N > 4000) { SEEN = {}; SEEN_N = 0; }
     var u8 = bytes.subarray(8);
     R.recv++;
     if (R.onFrame) { try { R.onFrame(); } catch (err) {} }
@@ -148,6 +153,7 @@
   }
 
   function start(code, stream, name, keyB64) {  // keyB64: array of base64url keys, strongest first
+    if (R.code === code && R.ws && R.ws.readyState <= 1 && !R.stop) return;   // متوصلين أو بنتوصل: مفيش سوكت تاني
     stop();
     R.stop = false; R.code = code; R.name = name || ''; R.playAt = 0; R.queue = [];
     R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0; R.startedAt = Date.now(); R.opened = false; R.slow = false; R.slowHard = false;
@@ -185,6 +191,7 @@
   }
   function stop() {
     R.stop = true; R.on = false; R.code = null; R.mode = 'idle';
+    SEEN = {}; SEEN_N = 0;
     try { if (R.ws) R.ws.close(); } catch (e) {}
     R.ws = null;
     try { if (R.proc) { R.proc.disconnect(); R.proc.onaudioprocess = null; } } catch (e) {}
