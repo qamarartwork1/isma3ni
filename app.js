@@ -25,6 +25,7 @@
   var el = {};
 
   function cacheEls() {
+    el.receipt = $('receipt');
     el.bandTrack = $('band-track'); el.bandName = $('band-name'); el.bands = $('bands');
     ['screen-home', 'screen-room', 'name-input', 'create-btn', 'join-btn', 'code-input',
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
@@ -406,6 +407,9 @@
       if (isHostSide) relayTalk(r, d.id || conn.peer, !!d.on, conn);
     } else if (d.t === 'vmp') {
       onVmPart(r, d, isHostSide ? conn : null);
+    } else if (d.t === 'heard') {
+      if (d.for === r.myId) markHeard(r);
+      if (isHostSide) relayHeard(r, d);
     } else if (d.t === 'bye' && isHostSide) {
       r.members.delete(d.id || conn.peer); broadcastRoster(r); render();
     }
@@ -567,6 +571,7 @@
     if (r.rec) return;
     if (r.talker && r.talker !== r.myId) { toast('لحظة — حد على الهوا'); return; }
     r.talker = r.myId; r.talkHintAt = nowMs();
+    r.burstStart = nowMs(); r.heardAt = 0;
     micOn(r, true);
     if (r.relayMode && window.RELAY) { try { window.RELAY.talk(true); } catch (e) {} }
     sendTalk(r, true);
@@ -576,6 +581,13 @@
     var r = active(); if (!r) return;
     if (r.talker !== r.myId) return;
     r.talker = null;
+    var burst = r.burstStart || 0;
+    clearTimeout(r.heardTimer);
+    r.heardTimer = setTimeout(function () {
+      if (S.active !== r.code) return;
+      if (r.heardAt && r.heardAt >= burst) showReceipt('سمعك', false);
+      else showReceipt('مسمعكش', true);
+    }, 3200);
     micOn(r, false);
     if (r.relayMode && window.RELAY) { try { window.RELAY.talk(false); } catch (e) {} }
     sendTalk(r, false);
@@ -599,7 +611,7 @@
     if (on) {
       if (r.talker === r.myId) { if (id < r.myId) { r.talker = id; micOn(r, false); render(); } return; }
       if (r.talker === id) return;
-      r.talker = id; r.talkHintAt = nowMs();
+      r.talker = id; r.talkHintAt = nowMs(); r.ackPending = id;
       if (S.active === r.code) micOn(r, false);
       if (S.active !== r.code) { r.unread++; renderHome(); }
       notify(memberName(r, id) + ' بيتكلم', 'في غرفة ' + r.code, 'hts-' + r.code);
@@ -657,6 +669,7 @@
           if (S.active === r.code && el.lineWrap) el.lineWrap.classList.toggle('is-weak', !!r.weak);
         }
       }
+      if (r.ackPending && (levels[r.ackPending] || 0) > TALK_LEVEL * 0.4) { var who = r.ackPending; r.ackPending = null; sendHeard(r, who); }
       if (!r.talker) {
         var loudest = null, best = TALK_LEVEL;
         Object.keys(levels).forEach(function (id) { if (levels[id] > best) { best = levels[id]; loudest = id; } });
@@ -1040,6 +1053,11 @@
   function startRelay(r) {
     if (!window.RELAY || r.relayMode) return;
     r.relayMode = true;
+    if (window.RELAY && window.RELAY.state) {
+      window.RELAY.state.onTalk = function (on) { if (on) r.relayAckPending = true; };
+      window.RELAY.state.onFrame = function () { if (r.relayAckPending) { r.relayAckPending = false; try { window.RELAY.heard(); } catch (e) {} } };
+      window.RELAY.state.onHeard = function () { markHeard(r); };
+    }
     if (S.localStream) { try { window.RELAY.start(r.code, S.localStream); } catch (e) {} }
     else {
       getMic().then(function () { if (r.relayMode && window.RELAY && S.localStream) window.RELAY.start(r.code, S.localStream); }).catch(function () {});
@@ -1471,6 +1489,33 @@
     } catch (e) { return null; }
   }
   function lockBlip(me) { pulse(me); }
+
+  // ---------- إيصال: سمعك ولا مسمعكش ----------
+  function showReceipt(text, miss) {
+    if (!el.receipt) return;
+    el.receipt.textContent = text;
+    el.receipt.classList.toggle('miss', !!miss);
+    el.receipt.classList.add('show');
+    clearTimeout(showReceipt._t);
+    showReceipt._t = setTimeout(function () { el.receipt.classList.remove('show'); }, 2800);
+  }
+  function markHeard(r) {
+    if (!r) return;
+    r.heardAt = nowMs();
+    if (S.active === r.code) showReceipt('سمعك', false);
+  }
+  function sendHeard(r, forId) {
+    if (!r) return;
+    if (r.relayMode) { try { window.RELAY.heard(); } catch (e) {} return; }
+    var msg = { t: 'heard', for: forId, from: r.myId };
+    if (r.isDir) { relayHeard(r, msg); }
+    else if (r.hostConn && r.hostConn.open) { try { r.hostConn.send(msg); } catch (e) {} }
+  }
+  function relayHeard(r, msg) {
+    r.members.forEach(function (m) {
+      var c = m.conn; if (c && c.open) { try { c.send(msg); } catch (e) {} }
+    });
+  }
 
   function scanStart(e) {
     scanAudio();
