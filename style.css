@@ -372,7 +372,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .band-name.show{opacity:.95}
 
 /* إيصال: سمعك ولا مسموعش */
-.receipt{margin:0 auto 4px;font-size:11.5px;font-weight:600;color:var(--mint);opacity:0;text-align:center;
+.receipt{margin:8px auto 2px;font-size:11.5px;font-weight:600;color:var(--mint);opacity:0;text-align:center;
   transition:opacity var(--t-fast) var(--ease);pointer-events:none}
 .receipt.show{opacity:.95}
 .receipt.miss{color:var(--ink-3)}
