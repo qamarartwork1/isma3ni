@@ -1182,6 +1182,8 @@
       : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
       : n + ' على الخط');
     renderBands(r);
+    // المستمع كمان: العالم بيقف وقت ما حد بيتكلم، عشان الصوت ميتقطعش وهو بينزل
+    if (window.WORLD) window.WORLD.throttle = r.talker ? 1 : 0;
     if (el.ptt) el.ptt.classList.toggle('is-talk', !!(r && r.talker === r.myId));
     lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
   }
