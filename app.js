@@ -600,6 +600,7 @@
     var m = addMember(r, id);
     m.call = call; m.calling = false;
     call.on('stream', function (stream) {
+      if (r.relayMode) return;            // الصوت ماشي على الريلاي — مش بنشغّل الاتنين مع بعض
       attachAudio(r, id, stream);
       tuneSender(call);
       setTimeout(function () { tuneSender(call); }, 1500);
@@ -1151,9 +1152,13 @@
     if (other) el.talkerName.textContent = memberName(r, r.talker);
     var n = r.members.size + 1;
     var reconnecting = !r.isDir && !r.hostGone && !!r.hostDownAt && !(r.hostConn && r.hostConn.open);
+    var rws = (window.RELAY && window.RELAY.state && window.RELAY.state.ws) ? window.RELAY.state.ws.readyState : -1;
+    var relayUp = r.relayMode && rws === 1, relayDown = r.relayMode && rws !== 1;
     status(r.hostGone ? 'اللي فتح الروم خرج'
+      : relayDown ? 'بنوصل بالريلاي…'
+      : relayUp ? (n > 1 ? n + ' على الخط • ريلاي' : 'على الريلاي — مستنيين حد')
       : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
-      : n + ' على الخط' + (r.relayMode ? ' • ريلاي' : ''));
+      : n + ' على الخط');
     renderBands(r);
     if (el.ptt) el.ptt.classList.toggle('is-talk', !!(r && r.talker === r.myId));
     lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
@@ -1162,13 +1167,13 @@
   function initOrb() {
     if (window.WORLD && S.mode !== 'room') window.WORLD.orbY = homeOrbY();
   }
-  var RELAY_WAIT = 7000;
+  var RELAY_WAIT = 6000;
   function relayMaybe(r) {
-    if (!r || r.role !== 'host' || r.relayMode || r.relayTried) return;
+    if (!r || r.relayMode) return;
     var ready = false;
     r.members.forEach(function (m) { if (m.call && m.call.peerConnection && m.call.peerConnection.connectionState === 'connected') ready = true; });
     if (ready) return;
-    r.relayTried = true;
+    // مفيش خط مباشر: الاتنين — اللي فتح الروم واللي داخل بالكود — بينزلوا على الريلاي
     startRelay(r);
   }
   function startRelay(r) {
@@ -1183,7 +1188,7 @@
     }
     function relayStart() {
       roomKeys(r.code, r.linkKey).then(function (keys) {
-        if (!keys.length) return;
+        if (!keys.length) { hint('مش قادرين نجهز مفتاح الروم — اقفل الصفحة وافتحها تاني', 9000); status('الخط مش جاهز'); return; }
         try { window.RELAY.start(r.code, S.localStream, S.myName, { keys: keys, link: keys.length > 1 ? keys[0] : '' }); } catch (e) {}
       });
     }
@@ -1214,8 +1219,7 @@
       startKeepAlive();
       requestWakeLock();
       clearTimeout(r.relayTimer);
-      if (new URLSearchParams(location.search).get('relay') === '1') { startRelay(r); }
-      else { r.relayTimer = setTimeout(function () { if (S.rooms.has(r.code)) relayMaybe(r); }, RELAY_WAIT); }
+      startRelay(r);   // الريلاي شغال من أول لحظة، للاتنين: الصوت لازم يوصل مهما حصل
       el.vmLine.hidden = true;
       el.vmLine.innerHTML = '';
       if (el.vmClearBtn) el.vmClearBtn.hidden = true;
