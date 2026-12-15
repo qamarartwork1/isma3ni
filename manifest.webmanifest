@@ -1,7 +1,7 @@
 {
   "name": "هل تسمعني",
   "short_name": "هل تسمعني",
-  "description": "٤ حروف وتبقى غرفة. اتكلموا بالدور زي اللاسلكي.",
+  "description": "٦ حروف وتبقى غرفة. اتكلموا بالدور زي اللاسلكي.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -15,7 +15,13 @@
       "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ]
 }
