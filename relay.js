@@ -4,7 +4,7 @@
   'use strict';
   var URL_BASE = 'wss://isma3ni-relay.onrender.com/rtc';
   var SR = 16000, OUT_SR = 8000;
-  var R = { ws: null, on: false, code: null, ctx: null, src: null, proc: null, playAt: 0,
+  var R = { ws: null, on: false, code: null, burst: [], coldAtTalk: false, resendT: null, acked: false, ctx: null, src: null, proc: null, playAt: 0,
             jitter: 120, rtt: 0, queue: [], mode: 'idle', bytes: 0, sent: 0, recv: 0, stop: false };
 
   function abs() { return performance.timeOrigin + performance.now(); }
@@ -23,7 +23,7 @@
     if (!R.code || R.stop) return;
     try { R.ws = new WebSocket(URL_BASE + '?room=' + R.code); } catch (e) { return; }
     R.ws.binaryType = 'arraybuffer';
-    R.ws.onopen = function () { R.mode = 'relay'; flush(); setInterval(function () {
+    R.ws.onopen = function () { R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
       try { R.ws.send(JSON.stringify({ t: 'ping', at: abs() })); } catch (e) {} }, 2500); };
     R.ws.onclose = function () { R.mode = 'down'; if (!R.stop) setTimeout(connect, 1500); };
     R.ws.onerror = function () {};
@@ -33,7 +33,7 @@
           var m = JSON.parse(e.data);
           if (m.t === 'pong') { R.rtt = abs() - m.at; R.jitter = Math.max(100, Math.min(600, Math.round(R.rtt * 0.9))); }
           else if (m.t === 'talk') { if (R.onTalk) R.onTalk(!!m.on); }
-          else if (m.t === 'heard') { if (R.onHeard) R.onHeard(m); }
+          else if (m.t === 'heard') { R.acked = true; clearTimeout(R.resendT); if (R.onHeard) R.onHeard(m); }
           else if (m.t === 'knock') { if (R.onKnock) R.onKnock(m); }
         } catch (err) {}
         return;
@@ -54,9 +54,9 @@
     q.forEach(function (f) { try { R.ws.send(f); R.sent++; } catch (e) {} });
   }
 
-  function start(code, stream) {
+  function start(code, stream, name) {
     stop();
-    R.stop = false; R.code = code; R.playAt = 0; R.queue = [];
+    R.stop = false; R.code = code; R.name = name || ''; R.playAt = 0; R.queue = [];
     R.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
     connect();
     if (!stream) return;
@@ -71,7 +71,7 @@
         dv.setFloat64(0, abs());
         for (var i = 0; i < n8; i++) { var v = (inp[i * 2] + inp[i * 2 + 1]) * 0.5; u8[i] = lin2ulaw(Math.round(Math.max(-1, Math.min(1, v)) * 32767)); }
         R.bytes += out.byteLength;
-        if (R.ws && R.ws.readyState === 1) { try { R.ws.send(out); R.sent++; } catch (e) {} }
+        if (R.ws && R.ws.readyState === 1) { try { R.ws.send(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); } catch (e) {} }
         else if (R.queue.length < 900) R.queue.push(out);   // بيتخزن لحد ما الخط يرجع
       };
       R.src.connect(R.proc); R.proc.connect(silent); silent.connect(R.ctx.destination);
@@ -88,6 +88,16 @@
   }
   function talk(on) {
     R.on = !!on;
+    if (on) { R.burst = []; R.acked = false; R.coldAtTalk = (R.mode !== 'relay'); }
+    else {
+      clearTimeout(R.resendT);
+      var cold = R.coldAtTalk, frames = R.burst.slice();
+      R.resendT = setTimeout(function () {
+        if (R.acked || !cold || !frames.length || !R.ws || R.ws.readyState !== 1) return;
+        frames.forEach(function (f) { try { R.ws.send(f); R.sent++; } catch (e) {} });   // الخط كان بارد: نعيد الدفعة مرة واحدة
+        R.coldAtTalk = false;
+      }, 1600);
+    }
     try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify({ t: 'talk', on: !!on })); } catch (e) {}
     if (on && R.ctx && R.ctx.state === 'suspended') R.ctx.resume().catch(function () {});
   }
