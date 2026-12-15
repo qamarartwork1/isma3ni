@@ -1463,6 +1463,8 @@
       if (!el.diag) return;
       el.diag.hidden = !el.diag.hidden;
       if (el.hint) { el.hint.classList.remove('show'); el.hint.style.display = el.diag.hidden ? '' : 'none'; }
+      clearInterval(S.diagT);   // الأرقام بتتحدّث وهي مفتوحة، مش بتقف على آخر قراءة
+      if (!el.diag.hidden) S.diagT = setInterval(function () { try { render(); } catch (e) {} }, 500);
       render();
     });
     el.backBtn.addEventListener('click', backHome);
