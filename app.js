@@ -1074,7 +1074,7 @@
     S.mode = 'room';
     if (el.hint) el.hint.classList.remove('show');
     scanEnd();
-    if (window.WORLD) window.WORLD.orbY = (window.innerHeight < 660 ? 0.665 : 0.600);
+    if (window.WORLD) window.WORLD.orbY = 0.600;
     el.screenHome.classList.remove('is-active');
     el.screenRoom.classList.add('is-active');
     var r = active();
