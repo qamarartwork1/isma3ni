@@ -47,7 +47,7 @@
     R.ws.binaryType = 'arraybuffer';
     R.ws.onopen = function () { R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
       try { R.ws.send(JSON.stringify({ t: 'ping', at: abs() })); } catch (e) {} }, 2500); };
-    R.ws.onclose = function () { R.mode = 'down'; if (!R.stop) setTimeout(connect, 1500); };
+    R.ws.onclose = function () { R.mode = 'down'; R.reconnects = (R.reconnects || 0) + 1; if (!R.stop) setTimeout(connect, 1500); };
     R.ws.onerror = function () {};
     R.ws.onmessage = function (e) {
       if (typeof e.data === 'string') {
@@ -185,6 +185,7 @@
       R.resendT = setTimeout(function () {
         if (R.acked || !cold || !frames.length || !R.ws || R.ws.readyState !== 1) return;
         frames.forEach(function (f) { try { R.ws.send(f); R.sent++; } catch (e) {} });   // الخط كان بارد: نعيد الدفعة مرة واحدة
+        R.resends = (R.resends || 0) + 1;
         R.coldAtTalk = false;
       }, 1600);
     }
