@@ -38,11 +38,18 @@
   }
 
   function randCode(n) {
+    try {
+      var buf = new Uint8Array(n), out = '';
+      (window.crypto || window.msCrypto).getRandomValues(buf);
+      for (var i = 0; i < n; i++) out += ALPHABET[buf[i] % ALPHABET.length];
+      return out;
+    } catch (e) {}
     var out = '', buf = new Uint8Array(n);
     (window.crypto || window.msCrypto).getRandomValues(buf);
     for (var i = 0; i < n; i++) out += ALPHABET[buf[i] % ALPHABET.length];
     return out;
   }
+  var CODE_LEN = 6;
   function gateLen() {
     if (!el.gate) return;
     var v = el.codeInput ? cleanCode(el.codeInput.value) : '';
@@ -50,7 +57,7 @@
   }
 
   function cleanCode(v) {
-    return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[01OI]/g, '').slice(0, 4);
+    return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[01OI]/g, '').slice(0, 8);
   }
   function lbl(b, t) {
     if (!b) return;
@@ -205,10 +212,46 @@
     } catch (e) {}
   }
 
+  // ---------- مفاتيح التشفير (E2E) ----------
+  var LINK_KEY = (function () {
+    try {
+      var m = /[#&]k=([A-Za-z0-9_-]{16,})/.exec(location.hash || '');
+      return m ? m[1] : '';
+    } catch (e) { return ''; }
+  })();
+
+  function pbkdf2Key(pass, salt) {
+    try {
+      var enc = new TextEncoder();
+      return crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits'])
+        .then(function (base) {
+          return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 200000, hash: 'SHA-256' }, base, 256);
+        })
+        .then(function (bits) {
+          var b = new Uint8Array(bits), out = '';
+          for (var i = 0; i < b.length; i++) out += String.fromCharCode(b[i]);
+          return btoa(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        });
+    } catch (e) { return Promise.resolve(''); }
+  }
+
+  // الروم ليها مفتاح من اللينك (لو موجود) + مفتاح احتياطي من الكود
+  function roomKeys(code, linkKey) {
+    var salt = 'isma3ni-e2e-v1';
+    var lk = linkKey || LINK_KEY || '';
+    var fromCode = pbkdf2Key(code, salt);
+    if (!lk) return fromCode.then(function (k) { return k ? [k] : []; });
+    return fromCode.then(function (codeKey) {
+      return pbkdf2Key(code + ':' + lk, salt).then(function (k) {
+        return [k, codeKey].filter(function (x) { return !!x; });
+      });
+    });
+  }
+
   // ---------- غرفة ----------
   function newRoom(code, name) {
     return {
-      code: code, name: name || '', myId: 'htsm' + randCode(8),
+      code: code, name: name || '', linkKey: LINK_KEY || '', myId: 'htsm' + randCode(8),
       role: 'guest', peer: null, isDir: false, hostConn: null, hostRetry: 0, hostTimer: null, connectTimer: null,
       hostGone: false, hostDownAt: 0, hostGoneTimer: null,
       members: new Map(), talker: null, talkHintAt: 0, rec: null, recChunks: [], recStart: 0,
@@ -217,16 +260,16 @@
     };
   }
 
-  function enterRoom(code, name, asHost) {
+  function enterRoom(code, name, asHost, remember) {
     code = cleanCode(code);
-    if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف — راجعه تاني.'; return; }
+    if (code.length !== CODE_LEN) { el.homeMsg.textContent = 'الكود ' + arNum(CODE_LEN) + ' حروف — راجعه تاني.'; return; }
     var existing = S.rooms.get(code);
     if (!existing) {
       var r = newRoom(code, name);
       r.role = asHost ? 'host' : 'guest';
       r.myId = asHost ? ('hts' + code + 'h') : ('hts' + code + randCode(5));
       S.rooms.set(code, r);
-      saveRooms();
+      if (remember) saveRooms();
       startRoomPeer(r);
       startStats(r);
     } else if (!existing.peer) {          // غرفة محفوظة من مرة فاتت: نوصّلها دلوقتي
@@ -275,7 +318,7 @@
   function saveRooms() {
     try {
       var list = [];
-      S.rooms.forEach(function (r) { list.push({ code: r.code, name: r.name }); });
+      S.rooms.forEach(function (r) { list.push({ code: r.code, name: r.name, linkKey: r.linkKey || '' }); });
       localStorage.setItem(ROOMS_KEY, JSON.stringify(list));
     } catch (e) {}
   }
@@ -285,7 +328,7 @@
       list.forEach(function (item) {
         if (!item || !item.code) return;
         var r = newRoom(cleanCode(item.code), item.name);
-        if (r.code.length !== 4) return;
+        if (r.code.length !== CODE_LEN) return;
         S.rooms.set(r.code, r);
       });
     } catch (e) {}
@@ -321,7 +364,7 @@
     } else if (t === 'unavailable-id') {
       if (r.role === 'host') {          // الكود اتحجز في نفس اللحظة: كود تاني
         var old = r.code;
-        var fresh = randCode(4);
+        var fresh = randCode(CODE_LEN);
         S.rooms.delete(old);
         r.code = fresh; r.myId = 'hts' + fresh + 'h';
         S.rooms.set(fresh, r);
@@ -1063,10 +1106,17 @@
       window.RELAY.state.onFrame = function () { if (r.relayAckPending) { r.relayAckPending = false; try { window.RELAY.heard(); } catch (e) {} } };
       window.RELAY.state.onHeard = function () { markHeard(r); };
       window.RELAY.state.onKnock = function (m) { onKnock(r, m || {}); };
+      window.RELAY.state.onBlocked = function () { hint('محاولات كتير — استنى ٣ دقايق وجرب تاني', 9000); };
     }
-    if (S.localStream) { try { window.RELAY.start(r.code, S.localStream, S.myName); } catch (e) {} }
+    function relayStart() {
+      roomKeys(r.code, r.linkKey).then(function (keys) {
+        if (!keys.length) return;
+        try { window.RELAY.start(r.code, S.localStream, S.myName, { keys: keys, link: keys.length > 1 ? keys[0] : '' }); } catch (e) {}
+      });
+    }
+    if (S.localStream) { relayStart(); }
     else {
-      getMic().then(function () { if (r.relayMode && window.RELAY && S.localStream) window.RELAY.start(r.code, S.localStream, S.myName); }).catch(function () {});
+      getMic().then(function () { if (r.relayMode && window.RELAY && S.localStream) relayStart(); }).catch(function () {});
     }
     if (S.active === r.code) status('على الريلاي — الخط ماشي');
     render();
@@ -1142,23 +1192,26 @@
   function createRoom() {
     if (!netOk()) return;
     if (!needName()) return;
-    var code = randCode(4);
+    var code = randCode(CODE_LEN);
+    try { LINK_KEY = window.RELAY.newKey(); } catch (e) {}
     var mic = getMic();
-    enterRoom(code, '', true);          // الروم بيفتح على طول، والمايك بيجهز في نفس الوقت
+    enterRoom(code, '', true, true);    // روم هو عملها: بتتحفظ عنده
     startKeepAlive();
     mic.then(function () { render(); }).catch(function (e) { micError(e); leaveRoom(code); });
   }
   function joinRoom() {
     if (!netOk()) return;
     var code = cleanCode(el.codeInput.value);
-    if (code.length !== 4) {
-      el.homeMsg.textContent = code ? 'الكود ٤ حروف — ناقص ' + arNum(4 - code.length) + '.' : 'مفيش كود — اكتب كود الروم.';
+    if (code.length !== CODE_LEN) {
+      el.homeMsg.textContent = code ? 'الكود ' + arNum(CODE_LEN) + ' حروف — ناقص ' + arNum(CODE_LEN - code.length) + '.' : 'مفيش كود — اكتب كود الروم.';
       try { el.codeInput.focus(); } catch (e) {}
       return;
     }
     if (!needName()) return;
     var mic = getMic();
-    enterRoom(code);
+    var invited = false;
+    try { invited = (new URLSearchParams(location.search).get('r') || '') !== '' && cleanCode(new URLSearchParams(location.search).get('r')) === code; } catch (e) {}
+    enterRoom(code, '', false, invited);   // بالكود بس: بيدخل ومش بتتحفظ
     startKeepAlive();
     mic.then(function () { render(); }).catch(function (e) { micError(e); leaveRoom(code); });
   }
@@ -1167,7 +1220,7 @@
   function peekCode(code) {
     clearTimeout(peekT);
     if (!el.codeHint) return;
-    if (code.length !== 4) { el.codeHint.textContent = ''; return; }
+    if (code.length !== CODE_LEN) { el.codeHint.textContent = ''; return; }
     peekT = setTimeout(function () {
       fetch('https://isma3ni-relay.onrender.com/presence?room=' + encodeURIComponent(code), { cache: 'no-store' })
         .then(function (r) { return r.json(); })
@@ -1181,7 +1234,8 @@
   }
 
   function shareUrl(code) {
-    return location.origin + location.pathname + '?r=' + code;
+    var r = S.rooms && S.rooms.get(code), k = (r && r.linkKey) || LINK_KEY || '';
+    return location.origin + location.pathname + '?r=' + code + (k ? '#k=' + k : '');
   }
 
   function hint(text, ms) {
@@ -1224,7 +1278,7 @@
     var joinTimer = null;
     el.codeInput.addEventListener('input', function () {
       clearTimeout(joinTimer);
-      if (cleanCode(el.codeInput.value).length === 4) {
+      if (cleanCode(el.codeInput.value).length === CODE_LEN) {
         joinTimer = setTimeout(function () {
           var home = document.getElementById('screen-home');
           if (home && home.classList.contains('is-active')) joinRoom();
@@ -1374,7 +1428,7 @@
 
     try {
       var q = new URLSearchParams(location.search).get('r');
-      if (q) { var c = cleanCode(q); if (c.length === 4) { el.codeInput.value = c; el.homeMsg.textContent = 'الكود متسجل — دوس «ادخل بالكود».'; } }
+      if (q) { var c = cleanCode(q); if (c.length === CODE_LEN) { el.codeInput.value = c; el.homeMsg.textContent = 'الكود متسجل — دوس «ادخل بالكود».'; } }
     } catch (e) {}
   }
 
