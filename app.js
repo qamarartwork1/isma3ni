@@ -1074,7 +1074,7 @@
     S.mode = 'room';
     if (el.hint) el.hint.classList.remove('show');
     scanEnd();
-    if (window.WORLD) window.WORLD.orbY = 0.600;
+    if (window.WORLD) window.WORLD.orbY = (window.innerHeight < 660 ? 0.665 : 0.600);
     el.screenHome.classList.remove('is-active');
     el.screenRoom.classList.add('is-active');
     var r = active();
@@ -1107,7 +1107,14 @@
   function readName() {
     var v = (el.nameInput.value || '').trim().slice(0, 14);
     if (v) { S.myName = v; try { localStorage.setItem('hts_name', v); } catch (e) {} }
-    return S.myName || 'تليفون ' + randCode(2);
+    return S.myName || '';
+  }
+  function needName() {
+    var v = readName();
+    if (v) return true;
+    if (el.homeMsg) el.homeMsg.textContent = 'اكتب اسمك الأول — الروم من غير اسم ميفتحش.';
+    try { el.nameInput.focus(); } catch (e) {}
+    return false;
   }
   function micError(err) {
     var t = err && err.name;
@@ -1128,7 +1135,7 @@
   }
   function createRoom() {
     if (!netOk()) return;
-    readName();
+    if (!needName()) return;
     var code = randCode(4);
     var mic = getMic();
     enterRoom(code, '', true);          // الروم بيفتح على طول، والمايك بيجهز في نفس الوقت
@@ -1138,8 +1145,12 @@
   function joinRoom() {
     if (!netOk()) return;
     var code = cleanCode(el.codeInput.value);
-    if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف — راجعه تاني.'; return; }
-    readName();
+    if (code.length !== 4) {
+      el.homeMsg.textContent = code ? 'الكود ٤ حروف — ناقص ' + arNum(4 - code.length) + '.' : 'مفيش كود — اكتب كود الروم.';
+      try { el.codeInput.focus(); } catch (e) {}
+      return;
+    }
+    if (!needName()) return;
     var mic = getMic();
     enterRoom(code);
     startKeepAlive();
@@ -1170,7 +1181,22 @@
       origin.style.cursor = 'pointer';
       origin.setAttribute('role', 'button');
       origin.setAttribute('aria-label', 'افتح روم');
-      origin.addEventListener('click', function () { createRoom(); });
+      var pressed = false, downAt = 0;
+      origin.addEventListener('pointerdown', function (e) {
+        pressed = true; downAt = nowMs();
+        origin.classList.add('is-press');
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
+      }, { passive: true });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        origin.addEventListener(ev, function () { origin.classList.remove('is-press'); }, { passive: true });
+      });
+      origin.addEventListener('pointerup', function (e) {
+        if (!pressed) return;
+        pressed = false;
+        e.preventDefault();
+        createRoom();                     // الروم بيفتح على رفع الصباع على طول، من غير انتظار الـ click
+      });
+      origin.addEventListener('click', function (e) { e.preventDefault(); });
     }
     var joinTimer = null;
     el.codeInput.addEventListener('input', function () {
@@ -1518,7 +1544,6 @@
   }
 
   function scanStart(e) {
-    scanAudio();
     if (SCAN.ctx && SCAN.ctx.state === 'suspended') SCAN.ctx.resume();
     SCAN.on = true; SCAN.armed = false; SCAN.x0 = e.clientX;
     if (el.dial) el.dial.classList.add('is-on');
@@ -1529,6 +1554,8 @@
     if (!SCAN.on) {
       if (Math.abs(e.clientX - SCAN.x0) < 10) return;
       SCAN.armed = true;
+      scanAudio();                       // الصوت بيتجهز وقت السحب بس، مش مع أول لمسة
+      if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.16, SCAN.ctx.currentTime, 0.05);
     }
     var w = Math.max(240, window.innerWidth);
     var step = (e.clientX - SCAN.x0) / (w * 0.62);
@@ -1564,7 +1591,7 @@
     home.addEventListener('pointerdown', function (e) {
       if (S.mode === 'room') return;
       var t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.closest('button, a, input, label'))) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.closest('button, a, input, label, .brand-mark'))) return;
       scanStart(e);
     }, { passive: true });
     window.addEventListener('pointermove', function (e) { if (SCAN.on) scanMove(e); }, { passive: true });
