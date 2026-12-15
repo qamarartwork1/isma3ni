@@ -29,7 +29,7 @@
     el.codeHint = $('code-hint');
     el.bandTrack = $('band-track'); el.bandName = $('band-name'); el.bands = $('bands');
     ['screen-home', 'screen-room', 'name-input', 'create-btn', 'join-btn', 'code-input',
-     'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
+     'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'join-here-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
      'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time', 'dial', 'dial-freq',
      'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'web-field', 'room-world', 'hint', 'room-foot', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
@@ -1190,6 +1190,7 @@
       window.RELAY.state.onHeard = function () { markHeard(r); };
       window.RELAY.state.onKnock = function (m) { onKnock(r, m || {}); };
       window.RELAY.state.onBlocked = function () { hint('محاولات كتير — استنى ٣ دقايق وجرب تاني', 9000); };
+      window.RELAY.state.onState = function () { try { render(); } catch (e) {} };   // الشاشة تتحدث مع كل تغيير في الخط
     }
     function relayStart() {
       roomKeys(r.code, r.linkKey).then(function (keys) {
@@ -1475,6 +1476,16 @@
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(r.code).then(function () { toast('الكود اتنسخ — ' + r.code, 2600); }, function () { toast('الكود: ' + r.code, 4000); });
       } else toast('الكود: ' + r.code, 4000);
+    });
+    if (el.joinHereBtn) el.joinHereBtn.addEventListener('click', function () {
+      var r = active(); if (!r) return;
+      if (r.talker === r.myId) releaseTalk();
+      backHome();
+      setTimeout(function () {
+        try { el.codeInput.value = ''; el.codeInput.focus(); } catch (e) {}
+        try { el.gate.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+        if (el.homeMsg) el.homeMsg.textContent = 'اكتب الكود اللي وصلك وادخل بيه.';
+      }, 260);
     });
     el.shareBtn.addEventListener('click', function () {
       var r = active(); if (!r) return;
