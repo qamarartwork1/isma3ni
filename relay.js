@@ -45,7 +45,16 @@
     if (!R.code || R.stop) return;
     try { R.ws = new WebSocket(URL_BASE + '?room=' + R.code); } catch (e) { return; }
     R.ws.binaryType = 'arraybuffer';
-    R.ws.onopen = function () { R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
+    R.openAt = Date.now(); R.opened = false; R.slow = false;
+    clearTimeout(R.openT);
+    R.openT = setTimeout(function () {
+      if (R.opened || !R.ws || R.ws.readyState === 1) return;
+      R.slow = true;
+      R.openRetry = (R.openRetry || 0) + 1;
+      try { R.ws.close(); } catch (e) {}
+      if (R.openRetry <= 1) setTimeout(connect, 400);     // محاولة تانية بسرعة
+    }, 6000);
+    R.ws.onopen = function () { R.opened = true; R.slow = false; R.slowHard = false; clearTimeout(R.openT); R.openRetry = 0; R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
       try { R.ws.send(JSON.stringify({ t: 'ping', at: abs() })); } catch (e) {} }, 2500); };
     R.ws.onclose = function () { R.mode = 'down'; R.reconnects = (R.reconnects || 0) + 1; if (!R.stop) setTimeout(connect, 1500); };
     R.ws.onerror = function () {};
@@ -141,7 +150,14 @@
   function start(code, stream, name, keyB64) {  // keyB64: array of base64url keys, strongest first
     stop();
     R.stop = false; R.code = code; R.name = name || ''; R.playAt = 0; R.queue = [];
-    R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0;
+    R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0; R.startedAt = Date.now(); R.opened = false; R.slow = false; R.slowHard = false;
+    if (!R.monitor) R.monitor = setInterval(function () {
+      if (!R.code || R.stop) return;
+      var age = Date.now() - (R.startedAt || Date.now());
+      if (!R.opened && age > 6000) R.slow = true;
+      if (!R.opened && age > 13000) R.slowHard = true;
+      if (R.opened) { R.slow = false; R.slowHard = false; }
+    }, 1000);
     R.linkKey = (keyB64 && keyB64.link) || '';
     var want = (keyB64 && keyB64.keys) ? keyB64.keys : (keyB64 || []);
     Promise.all(want.map(function (b) { return importKey(b); })).then(function (ks) {
