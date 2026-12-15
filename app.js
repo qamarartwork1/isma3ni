@@ -407,6 +407,9 @@
       if (isHostSide) relayTalk(r, d.id || conn.peer, !!d.on, conn);
     } else if (d.t === 'vmp') {
       onVmPart(r, d, isHostSide ? conn : null);
+    } else if (d.t === 'knock') {
+      onKnock(r, d);
+      if (isHostSide) relayHeard(r, d);
     } else if (d.t === 'heard') {
       if (d.for === r.myId) markHeard(r);
       if (isHostSide) relayHeard(r, d);
@@ -1035,6 +1038,7 @@
       : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
       : n + ' على الخط' + (r.relayMode ? ' • ريلاي' : ''));
     renderBands(r);
+    if (el.ptt) el.ptt.classList.toggle('is-talk', !!(r && r.talker === r.myId));
     lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
   }
 
@@ -1057,6 +1061,7 @@
       window.RELAY.state.onTalk = function (on) { if (on) r.relayAckPending = true; };
       window.RELAY.state.onFrame = function () { if (r.relayAckPending) { r.relayAckPending = false; try { window.RELAY.heard(); } catch (e) {} } };
       window.RELAY.state.onHeard = function () { markHeard(r); };
+      window.RELAY.state.onKnock = function (m) { onKnock(r, m || {}); };
     }
     if (S.localStream) { try { window.RELAY.start(r.code, S.localStream); } catch (e) {} }
     else {
@@ -1537,6 +1542,22 @@
     if (r.isDir) { relayHeard(r, msg); }
     else if (r.hostConn && r.hostConn.open) { try { r.hostConn.send(msg); } catch (e) {} }
   }
+  function sendKnock(r, toId) {
+    if (!r || !toId || toId === r.myId) return;
+    var msg = { t: 'knock', from: r.myId, name: S.myName || 'حد', to: toId };
+    if (r.relayMode) { try { window.RELAY.knock(msg); } catch (e) {} }
+    else if (r.isDir) { r.members.forEach(function (m) { if (m.conn && m.conn.open) { try { m.conn.send(msg); } catch (e) {} } }); }
+    else if (r.hostConn && r.hostConn.open) { try { r.hostConn.send(msg); } catch (e) {} }
+    r.knockedAt = nowMs();
+    showReceipt('دقّيت على ' + memberName(r, toId), false);
+  }
+  function onKnock(r, d) {
+    if (d.to && d.to !== r.myId) return;
+    r.knockFrom = d.from; r.knockAt = nowMs();
+    showReceipt((d.name || 'حد') + ' دقّ', false);
+    pulse(false);
+    render();
+  }
   function relayHeard(r, msg) {
     r.members.forEach(function (m) {
       var c = m.conn; if (c && c.open) { try { c.send(msg); } catch (e) {} }
@@ -1564,8 +1585,10 @@
   function scanEnd() {
     if (!SCAN.on) return;
     SCAN.on = false;
+    var wasRoom = SCAN.room, dragged = SCAN.armed;
     SCAN.room = false;
     var rr = active();
+    if (wasRoom && rr && rr.lockedId && !dragged) { sendKnock(rr, rr.lockedId); }   // دقة على النطاق
     if (rr) { rr.lockedId = null; if (el.bandName) el.bandName.classList.remove('show');
       if (rr._bandList) rr._bandList.forEach(function (x) { var d = rr._dots && rr._dots[x.id]; if (d) d.classList.remove('is-near'); }); }
     if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.02, SCAN.ctx.currentTime, 0.25);
@@ -1583,6 +1606,12 @@
         var t = e.target;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.closest('button, a, input, label'))) return;
         SCAN.room = true;
+        var tr = document.getElementById('band-track');
+        if (tr) {
+          var bb = tr.getBoundingClientRect();
+          var pos = Math.max(0, Math.min(1, (e.clientX - bb.left) / (bb.width || 1)));
+          SCAN.band = Math.round(pos * (BANDS.length - 1));   // الموجة تحت الصباع على طول
+        }
         scanStart(e);
       }, { passive: true });
     }
