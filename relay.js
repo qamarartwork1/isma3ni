@@ -41,6 +41,89 @@
     var s = ((mant << 3) + 0x84) << exp; s -= 0x84; return sign ? -s : s;
   }
 
+  // ---------- التقاط الصوت على خيط الصوت نفسه (AudioWorklet) ----------
+  // السبب: ScriptProcessor بيشتغل على الخيط الرئيسي، فأي شغل في الصفحة بيوقّع منه بلوكات
+  // والصوت بيطلع ناقص. الـworklet بيتنفّذ جوه محرك الصوت، فمفيش بلوك بيضيع.
+  var WORKLET_SRC = [
+    "function lin2ulaw(x){var B=0x84,C=32635,s=Math.max(-C,Math.min(C,x));var sg=s<0?0x80:0;if(s<0)s=-s;s+=B;var e=7,m;for(m=0x4000;(s&m)===0&&e>0;m>>=1)e--;var mt=(s>>(e+3))&0x0f;return (~(sg|(e<<4)|mt))&0xff;}",
+    "class HtsCap extends AudioWorkletProcessor{",
+    "constructor(){",
+    "super();",
+    "this.step=sampleRate/8000;",              // 16000→2 بالظبط، 48000→6، 44100→5.5125
+    "this.acc=0;this.sum=0;this.cnt=0;this.gain=1;this.on=false;",
+    "this.ul=new Uint8Array(128);this.un=0;this.stat=0;",
+    "this.port.onmessage=function(e){var d=e.data||{};if(d.t==='on')this.on=!!d.on;}.bind(this);",
+    "}",
+    "process(inputs){",
+    "var inp=inputs[0]&&inputs[0][0];",
+    "if(!inp)return true;",
+    "var i,x,a,pk=0,sq=0;",
+    "for(i=0;i<inp.length;i++){x=inp[i];a=x<0?-x:x;if(a>pk)pk=a;sq+=x*x;}",
+    "var rms=Math.sqrt(sq/inp.length);",
+    "var out=[];",
+    "if(this.on){",
+    "if(rms>0.0005){var w=0.12/rms;w=w<1?1:(w>6?6:w);this.gain=this.gain*0.85+w*0.15;}",
+    "if(pk>0.001){var cp=0.95/pk;if(this.gain>cp)this.gain=cp;}",
+    "var g=this.gain;",
+    "for(i=0;i<inp.length;i++){",
+    "this.sum+=inp[i];this.cnt++;this.acc+=1;",
+    "if(this.acc>=this.step){",
+    "this.acc-=this.step;",
+    "var v=(this.sum/this.cnt)*g;this.sum=0;this.cnt=0;",
+    "var s=Math.round((v>1?1:(v<-1?-1:v))*32767);",
+    "this.ul[this.un++]=lin2ulaw(s);",
+    "if(this.un===128){var b=this.ul;this.ul=new Uint8Array(128);this.un=0;out.push(b.buffer);}",
+    "}",
+    "}",
+    "}",
+    "this.stat++;",
+    "if(out.length||this.stat>=12){this.stat=0;this.port.postMessage({pk:pk,rms:rms,g:this.gain,ch:(inputs[0]||[]).length,n:inp.length,f:out},out);}",
+    "return true;",
+    "}",
+    "}",
+    "registerProcessor('hts-cap',HtsCap);"
+  ].join('\n');
+
+  function onCapMsg(ev) {
+    var d = ev.data || {};
+    if (typeof d.pk === 'number') { R.capPeak = d.pk; R.capRms = d.rms; R.gainUsed = d.g; }
+    var fl = d.f || [];
+    for (var i = 0; i < fl.length; i++) {
+      var out = new ArrayBuffer(8 + FRAME), dv = new DataView(out), u8 = new Uint8Array(out, 8);
+      dv.setFloat64(0, abs());
+      u8.set(new Uint8Array(fl[i]));
+      R.bytes += out.byteLength;
+      if (R.ws && R.ws.readyState === 1) {
+        R.ft = R.ft || []; R.ft.push(performance.now()); if (R.ft.length > 900) R.ft.shift();
+        R.fpsN = (R.fpsN || 0) + 1; sendFrame(out); R.sent++;
+        if (R.burst.length < 900) R.burst.push(out);
+      } else if (R.queue.length < 900) R.queue.push(out);
+    }
+  }
+
+  function startCapture(stream) {
+    try { R.src = R.ctx.createMediaStreamSource(stream); } catch (e) { return; }
+    R.ctxRate = R.ctx.sampleRate;
+    R.ratio = Math.max(1, Math.round((R.ctx.sampleRate || SR) / OUT_SR));
+    var settled = false;
+    function fallback() { if (settled) return; settled = true; R.cap = 'script'; startScriptProcessor(stream); }
+    try {
+      if (!R.ctx.audioWorklet || !window.AudioWorkletNode) return fallback();
+      var url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+      R.ctx.audioWorklet.addModule(url).then(function () {
+        if (settled) return;
+        try {
+          var node = new AudioWorkletNode(R.ctx, 'hts-cap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+          node.port.onmessage = onCapMsg;
+          R.src.connect(node); node.connect(R.ctx.destination);
+          R.node = node; R.cap = 'worklet'; settled = true;
+          try { node.port.postMessage({ t: 'on', on: !!R.on }); } catch (e) {}
+        } catch (e) { fallback(); }
+      }).catch(fallback);
+    } catch (e) { fallback(); }
+  }
+
+  // خطة الاحتياط: لو الـworklet مش مدعوم
   var SOCKETS = [];
   function connect() {
     if (!R.code || R.stop) return;
@@ -213,12 +296,16 @@
     } catch (e) { R.an = null; }
     connect();
     if (!stream) return;
+    startCapture(stream);
+  }
+
+  function startScriptProcessor(stream) {
     try {
-      R.src = R.ctx.createMediaStreamSource(stream);
       R.proc = R.ctx.createScriptProcessor(256, 1, 1);
       var silent = R.ctx.createGain(); silent.gain.value = 0;
       R.proc.onaudioprocess = function (ev) {
         if (!R.on) return;
+        R.blocks = (R.blocks || 0) + 1;
         var inp = ev.inputBuffer.getChannelData(0);
         var ratio = Math.max(1, Math.round((R.ctx.sampleRate || SR) / OUT_SR));   // النسبة الحقيقية مش ٢ على العموم
         R.ratio = ratio; R.ctxRate = R.ctx.sampleRate;
@@ -250,7 +337,7 @@
           dv.setFloat64(0, abs());
           for (var q = 0; q < FRAME; q++) u8[q] = chunk[q];
           R.bytes += out.byteLength;
-          if (R.ws && R.ws.readyState === 1) { R.ft = R.ft || []; R.ft.push(performance.now()); if (R.ft.length > 400) R.ft.shift(); R.fpsN = (R.fpsN || 0) + 1; sendFrame(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); }
+          if (R.ws && R.ws.readyState === 1) { R.ft = R.ft || []; R.ft.push(performance.now()); if (R.ft.length > 900) R.ft.shift(); R.fpsN = (R.fpsN || 0) + 1; sendFrame(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); }
           else if (R.queue.length < 900) R.queue.push(out);
         }
       };
@@ -264,13 +351,15 @@
     try { SOCKETS.forEach(function (w) { try { w.close(); } catch (e) {} }); } catch (e) {}
     SOCKETS = [];
     R.ws = null;
+    try { if (R.node) { R.node.port.onmessage = null; R.node.disconnect(); } } catch (e) {}
     try { if (R.proc) { R.proc.disconnect(); R.proc.onaudioprocess = null; } } catch (e) {}
     try { if (R.src) R.src.disconnect(); } catch (e) {}
     try { if (R.ctx) R.ctx.close(); } catch (e) {}
-    R.ctx = null; R.proc = null; R.src = null; R.queue = [];
+    R.ctx = null; R.proc = null; R.src = null; R.node = null; R.queue = [];
   }
   function talk(on) {
     R.on = !!on;
+    try { if (R.node) R.node.port.postMessage({ t: 'on', on: !!on }); } catch (e) {}
     if (on) { R.burst = []; R.acked = false; R.coldAtTalk = (R.mode !== 'relay'); }
     else {
       clearTimeout(R.resendT);
