@@ -320,7 +320,8 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .splash-net{display:none}
 
 .dial{
-  margin:-8px 0 16px;display:flex;align-items:baseline;justify-content:center;gap:6px;
+  margin:-8px 0 16px;
+  display:flex;align-items:baseline;justify-content:center;gap:6px;
   font-size:12px;font-weight:600;color:var(--mint);opacity:0;
   transition:opacity var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
   font-variant-numeric:tabular-nums;pointer-events:none;
