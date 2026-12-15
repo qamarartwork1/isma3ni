@@ -486,11 +486,12 @@
         var st = pc.connectionState;
         if (st === 'disconnected') {
           clearTimeout(m.iceT);
+          var wait = [2500, 5000, 8000][Math.min(restarted, 2)];   // خط القمر بيفصل ويرجع: بنستنى أطول قبل ما نتحرك
           m.iceT = setTimeout(function () {
             if (pc.connectionState !== 'disconnected') return;
             try { pc.restartIce(); restarted++; } catch (e) {}
             if (restarted > 2) onCallClosed(r, id);
-          }, 1800);
+          }, wait);
         } else if (st === 'failed') {
           if (restarted < 1) { try { pc.restartIce(); restarted++; } catch (e) { onCallClosed(r, id); } }
           else onCallClosed(r, id);
