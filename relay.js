@@ -4,10 +4,32 @@
   'use strict';
   var URL_BASE = 'wss://isma3ni-relay.onrender.com/rtc';
   var SR = 16000, OUT_SR = 8000;
-  var R = { ws: null, on: false, code: null, burst: [], coldAtTalk: false, resendT: null, acked: false, ctx: null, src: null, proc: null, playAt: 0,
+  var R = { ws: null, on: false, code: null, burst: [], coldAtTalk: false, resendT: null, acked: false, keys: [], chain: null, ctx: null, src: null, proc: null, playAt: 0,
             jitter: 120, rtt: 0, queue: [], mode: 'idle', bytes: 0, sent: 0, recv: 0, stop: false };
 
   function abs() { return performance.timeOrigin + performance.now(); }
+  function b64uToBytes(b64) {
+    var s = b64.replace(/-/g, '+').replace(/_/g, '/');
+    var bin = atob(s + '==='.slice((s.length + 3) % 4));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64u(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function newKeyB64() {
+    var b = new Uint8Array(32);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    return bytesToB64u(b);
+  }
+  async function importKey(b64) {
+    try {
+      return await crypto.subtle.importKey('raw', b64uToBytes(b64), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    } catch (e) { return null; }
+  }
   function lin2ulaw(x) {
     var BIAS = 0x84, CLIP = 32635, s = Math.max(-CLIP, Math.min(CLIP, x));
     var sign = s < 0 ? 0x80 : 0; if (s < 0) s = -s; s += BIAS;
@@ -35,28 +57,96 @@
           else if (m.t === 'talk') { if (R.onTalk) R.onTalk(!!m.on); }
           else if (m.t === 'heard') { R.acked = true; clearTimeout(R.resendT); if (R.onHeard) R.onHeard(m); }
           else if (m.t === 'knock') { if (R.onKnock) R.onKnock(m); }
+          else if (m.t === 'blocked') { R.blocked = true; if (R.onBlocked) R.onBlocked(); }
+          else if (m.t === 'join') { R.pending++; if (R.keys.length > 1) { R.sendIdx = R.keys.length - 1; sendKeyTo(); } }
+          else if (m.t === 'key') { gotKey(m.v); }
+          else if (m.t === 'keyok') { if (R.pending > 0) R.pending--; if (R.pending === 0 && R.keys.length > 1) R.sendIdx = 0; }
         } catch (err) {}
         return;
       }
-      var dv = new DataView(e.data), ts = dv.getFloat64(0), u8 = new Uint8Array(e.data, 8);
-      R.recv++;
-      if (R.onFrame) { try { R.onFrame(); } catch (err) {} }
-      if (!R.ctx) return;
-      var now = abs(); if (R.playAt < now) R.playAt = now + R.jitter;
-      var buf = R.ctx.createBuffer(1, u8.length, OUT_SR), ch = buf.getChannelData(0);
-      for (var i = 0; i < u8.length; i++) ch[i] = ulaw2lin(u8[i]) / 32768;
-      var s = R.ctx.createBufferSource(); s.buffer = buf; s.connect(R.ctx.destination);
-      s.start(R.playAt / 1000); R.playAt += (u8.length / OUT_SR) * 1000;
+      var raw = new Uint8Array(e.data); R.bin = (R.bin||0)+1;
+      if (R.keys.length && raw.length > 12) {
+        var iv = raw.slice(0, 12), ct = raw.slice(12), ks = R.keys, done = false;
+        (function tryKey(i) {
+          if (done || i >= ks.length) { if (!done) R.bad = (R.bad||0)+1; return; }
+          crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, ks[i], ct).then(function (pt) {
+            done = true; playPlain(new Uint8Array(pt));
+          }).catch(function () { tryKey(i + 1); });
+        })(0);
+        return;
+      }
+      playPlain(raw);
     };
+  }
+  function playPlain(bytes) {
+    if (!bytes || bytes.length < 9) return;
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var u8 = bytes.subarray(8);
+    R.recv++;
+    if (R.onFrame) { try { R.onFrame(); } catch (err) {} }
+    if (!R.ctx) return;
+    var now = abs(); if (R.playAt < now) R.playAt = now + R.jitter;
+    var buf = R.ctx.createBuffer(1, u8.length, OUT_SR), ch = buf.getChannelData(0);
+    for (var i = 0; i < u8.length; i++) ch[i] = ulaw2lin(u8[i]) / 32768;
+    var s = R.ctx.createBufferSource(); s.buffer = buf; s.connect(R.ctx.destination);
+    s.start(R.playAt / 1000); R.playAt += (u8.length / OUT_SR) * 1000;
+  }
+  // مفتاح الروم بيسافر مع اللينك؛ اللي داخل بالكود بياخده مشفّر بمفتاح الكود
+  function sendKeyTo() {
+    if (!R.linkKey || R.keys.length < 2 || !R.ws || R.ws.readyState !== 1) return;
+    var codeKey = R.keys[R.keys.length - 1], iv = new Uint8Array(12);
+    (window.crypto || window.msCrypto).getRandomValues(iv);
+    var pt = new TextEncoder().encode(R.linkKey);
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, codeKey, pt).then(function (ct) {
+      var b = new Uint8Array(ct), out = '';
+      for (var i = 0; i < b.length; i++) out += String.fromCharCode(b[i]);
+      var v = bytesToB64u(iv) + '.' + btoa(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      try { R.ws.send(JSON.stringify({ t: 'key', v: v })); } catch (e) {}
+    }).catch(function () {});
+  }
+  function gotKey(v) {
+    if (!v || !R.keys.length) { try { R.ws.send(JSON.stringify({ t: 'keyok' })); } catch (e) {} return; }
+    try {
+      var parts = v.split('.'), iv = b64uToBytes(parts[0]);
+      var bin = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((parts[1].length + 3) % 4));
+      var ct = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) ct[i] = bin.charCodeAt(i);
+      crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, R.keys[R.keys.length - 1], ct).then(function (pt) {
+        var k = new TextDecoder().decode(pt);
+        return importKey(k).then(function (key) {
+          if (key) { R.keys = [key].concat(R.keys); R.linkKey = k; }
+          try { R.ws.send(JSON.stringify({ t: 'keyok' })); } catch (e) {}
+        });
+      }).catch(function () { try { R.ws.send(JSON.stringify({ t: 'keyok' })); } catch (e) {} });
+    } catch (e) {}
+  }
+  function sendFrame(plain) {
+    if (!R.keys.length) { try { R.ws.send(plain); } catch (e) {} return; }
+    var iv = new Uint8Array(12);
+    (window.crypto || window.msCrypto).getRandomValues(iv);
+    var copy = new Uint8Array(plain);
+    R.chain = (R.chain || Promise.resolve()).then(function () {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, R.keys[R.sendIdx] || R.keys[0], copy).then(function (ct) {
+        var out = new Uint8Array(12 + ct.byteLength);
+        out.set(iv, 0); out.set(new Uint8Array(ct), 12);
+        if (R.ws && R.ws.readyState === 1) { try { R.ws.send(out); } catch (e) {} }
+      }).catch(function () {});
+    });
   }
   function flush() {
     var q = R.queue; R.queue = [];
     q.forEach(function (f) { try { R.ws.send(f); R.sent++; } catch (e) {} });
   }
 
-  function start(code, stream, name) {
+  function start(code, stream, name, keyB64) {  // keyB64: array of base64url keys, strongest first
     stop();
     R.stop = false; R.code = code; R.name = name || ''; R.playAt = 0; R.queue = [];
+    R.keys = []; R.chain = null; R.sendIdx = 0; R.pending = 0;
+    R.linkKey = (keyB64 && keyB64.link) || '';
+    var want = (keyB64 && keyB64.keys) ? keyB64.keys : (keyB64 || []);
+    Promise.all(want.map(function (b) { return importKey(b); })).then(function (ks) {
+      R.keys = ks.filter(function (k) { return !!k; });
+    });
     R.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
     connect();
     if (!stream) return;
@@ -71,7 +161,7 @@
         dv.setFloat64(0, abs());
         for (var i = 0; i < n8; i++) { var v = (inp[i * 2] + inp[i * 2 + 1]) * 0.5; u8[i] = lin2ulaw(Math.round(Math.max(-1, Math.min(1, v)) * 32767)); }
         R.bytes += out.byteLength;
-        if (R.ws && R.ws.readyState === 1) { try { R.ws.send(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); } catch (e) {} }
+        if (R.ws && R.ws.readyState === 1) { sendFrame(out); R.sent++; if (R.burst.length < 900) R.burst.push(out); }
         else if (R.queue.length < 900) R.queue.push(out);   // بيتخزن لحد ما الخط يرجع
       };
       R.src.connect(R.proc); R.proc.connect(silent); silent.connect(R.ctx.destination);
@@ -104,5 +194,5 @@
 
   function knock(msg) { try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify(msg || { t: 'knock' })); } catch (e) {} }
   function heard() { try { if (R.ws && R.ws.readyState === 1) R.ws.send(JSON.stringify({ t: 'heard' })); } catch (e) {} }
-  window.RELAY = { start: start, stop: stop, talk: talk, heard: heard, knock: knock, state: R, url: URL_BASE };
+  window.RELAY = { start: start, stop: stop, talk: talk, heard: heard, knock: knock, newKey: newKeyB64, state: R, url: URL_BASE };
 })();
