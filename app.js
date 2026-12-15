@@ -991,7 +991,8 @@
       render();
     }
   }
-  function homeOrbY() { return window.innerHeight < 660 ? 0.575 : 0.410; }
+  var baseH = window.innerHeight;
+  function homeOrbY() { return baseH < 660 ? 0.575 : 0.410; }
   function backHome() {
     S.mode = 'home';
     if (window.WORLD) window.WORLD.orbY = homeOrbY();
@@ -1178,7 +1179,9 @@
     });
     scanWire();
     initOrb();
-    window.addEventListener('resize', initOrb);
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { baseH = window.innerHeight; initOrb(); }, 250);
+    });
     el.notifyBtn.addEventListener('click', askNotify);
     el.vmBtn.addEventListener('click', toggleRec);
 
