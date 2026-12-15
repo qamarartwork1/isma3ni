@@ -26,6 +26,7 @@
 
   function cacheEls() {
     el.receipt = $('receipt');
+    el.codeHint = $('code-hint');
     el.bandTrack = $('band-track'); el.bandName = $('band-name'); el.bands = $('bands');
     ['screen-home', 'screen-room', 'name-input', 'create-btn', 'join-btn', 'code-input',
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'leave-btn',
@@ -1063,9 +1064,9 @@
       window.RELAY.state.onHeard = function () { markHeard(r); };
       window.RELAY.state.onKnock = function (m) { onKnock(r, m || {}); };
     }
-    if (S.localStream) { try { window.RELAY.start(r.code, S.localStream); } catch (e) {} }
+    if (S.localStream) { try { window.RELAY.start(r.code, S.localStream, S.myName); } catch (e) {} }
     else {
-      getMic().then(function () { if (r.relayMode && window.RELAY && S.localStream) window.RELAY.start(r.code, S.localStream); }).catch(function () {});
+      getMic().then(function () { if (r.relayMode && window.RELAY && S.localStream) window.RELAY.start(r.code, S.localStream, S.myName); }).catch(function () {});
     }
     if (S.active === r.code) status('على الريلاي — الخط ماشي');
     render();
@@ -1160,6 +1161,23 @@
     enterRoom(code);
     startKeepAlive();
     mic.then(function () { render(); }).catch(function (e) { micError(e); leaveRoom(code); });
+  }
+
+  var peekT = null;
+  function peekCode(code) {
+    clearTimeout(peekT);
+    if (!el.codeHint) return;
+    if (code.length !== 4) { el.codeHint.textContent = ''; return; }
+    peekT = setTimeout(function () {
+      fetch('https://isma3ni-relay.onrender.com/presence?room=' + encodeURIComponent(code), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (cleanCode(el.codeInput.value) !== code) return;
+          var n = d && d.count ? d.count : 0;
+          el.codeHint.textContent = n ? (n === 1 ? 'واحد على الكود' : arNum(n) + ' على الكود') : 'الكود فاضي';
+        })
+        .catch(function () { el.codeHint.textContent = ''; });
+    }, 450);
   }
 
   function shareUrl(code) {
@@ -1263,6 +1281,7 @@
     el.codeInput.addEventListener('input', function () {
       el.codeInput.value = cleanCode(el.codeInput.value);
       el.homeMsg.textContent = '';
+      peekCode(el.codeInput.value);
     });
     el.codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom(); });
     el.backBtn.addEventListener('click', backHome);
