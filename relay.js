@@ -54,10 +54,10 @@
       try { R.ws.close(); } catch (e) {}
       if (R.openRetry <= 1) setTimeout(connect, 400);     // محاولة تانية بسرعة
     }, 6000);
-    R.ws.onopen = function () { R.opened = true; R.slow = false; R.slowHard = false; clearTimeout(R.openT); R.openRetry = 0; R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
+    R.ws.onopen = function () { if (R.onState) { try { R.onState('open'); } catch (e) {} } R.opened = true; R.slow = false; R.slowHard = false; clearTimeout(R.openT); R.openRetry = 0; R.mode = 'relay'; try { R.ws.send(JSON.stringify({ t: 'hi', name: R.name || '' })); } catch (e) {} flush(); setInterval(function () {
       try { R.ws.send(JSON.stringify({ t: 'ping', at: abs() })); } catch (e) {} }, 2500); };
-    R.ws.onclose = function () { R.mode = 'down'; R.reconnects = (R.reconnects || 0) + 1; if (!R.stop) setTimeout(connect, 1500); };
-    R.ws.onerror = function () {};
+    R.ws.onclose = function () { if (R.onState) { try { R.onState('close'); } catch (e) {} } R.mode = 'down'; R.reconnects = (R.reconnects || 0) + 1; if (!R.stop) setTimeout(connect, 1500); };
+    R.ws.onerror = function () { if (R.onState) { try { R.onState('error'); } catch (e) {} } };
     R.ws.onmessage = function (e) {
       if (typeof e.data === 'string') {
         try {
@@ -160,8 +160,8 @@
     if (!R.monitor) R.monitor = setInterval(function () {
       if (!R.code || R.stop) return;
       var age = Date.now() - (R.startedAt || Date.now());
-      if (!R.opened && age > 6000) R.slow = true;
-      if (!R.opened && age > 13000) R.slowHard = true;
+      if (!R.opened && age > 6000 && !R.slow) { R.slow = true; if (R.onState) { try { R.onState('slow'); } catch (e) {} } }
+      if (!R.opened && age > 13000 && !R.slowHard) { R.slowHard = true; if (R.onState) { try { R.onState('dead'); } catch (e) {} } }
       if (R.opened) { R.slow = false; R.slowHard = false; }
     }, 1000);
     R.linkKey = (keyB64 && keyB64.link) || '';
