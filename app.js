@@ -968,6 +968,9 @@
     lbl(el.notifyBtn, S.notifyOn ? 'هنبّهك' : 'نبّهني'); el.notifyBtn.classList.toggle('is-on', !!S.notifyOn);
   }
 
+  function initOrb() {
+    if (window.WORLD && S.mode !== 'room') window.WORLD.orbY = homeOrbY();
+  }
   function openRoomScreen() {
     S.mode = 'room';
     if (el.hint) el.hint.classList.remove('show');
@@ -988,9 +991,10 @@
       render();
     }
   }
+  function homeOrbY() { return window.innerHeight < 660 ? 0.575 : 0.410; }
   function backHome() {
     S.mode = 'home';
-    if (window.WORLD) window.WORLD.orbY = 0.410;
+    if (window.WORLD) window.WORLD.orbY = homeOrbY();
     el.screenRoom.classList.remove('is-active');
     el.screenHome.classList.add('is-active');
     renderHome();
@@ -1011,7 +1015,16 @@
     el.homeMsg.textContent = msg;
     toast(msg, 4000);
   }
+  function netOk() {
+    if (navigator.onLine === false) {
+      if (el.homeMsg) el.homeMsg.textContent = 'مفيش نت — افتح الشبكة وجرب تاني.';
+      toast('مفيش نت');
+      return false;
+    }
+    return true;
+  }
   function createRoom() {
+    if (!netOk()) return;
     readName();
     getMic().then(function () {
       var code = randCode(4);
@@ -1022,6 +1035,7 @@
     }).catch(micError);
   }
   function joinRoom() {
+    if (!netOk()) return;
     var code = cleanCode(el.codeInput.value);
     if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف — راجعه تاني.'; return; }
     readName();
@@ -1102,10 +1116,10 @@
       });
     }
     setTimeout(function () {
-      if (!hintSeen('home')) hint('دوس على البلورة تفتح روم · والكود يدخلك لوحده', 7000);
+      if (!hintSeen('home')) hint('دوس على البلورة تفتح روم، والكود يدخلك لوحده', 7000);
       setTimeout(function () {
         if (S.mode !== 'home' || hintSeen('scan')) return;
-        hintDone('scan'); hint('اسحب على البلورة — تلف الموجة وتسمع نغمات', 6000);
+        hintDone('scan'); hint('اسحب على البلورة تلف الموجة وتسمع نغمات', 6000);
       }, 9000);
     }, 2400);
 
@@ -1163,6 +1177,8 @@
       else toast('ابعت اللينك: ' + url, 5000);
     });
     scanWire();
+    initOrb();
+    window.addEventListener('resize', initOrb);
     el.notifyBtn.addEventListener('click', askNotify);
     el.vmBtn.addEventListener('click', toggleRec);
 
