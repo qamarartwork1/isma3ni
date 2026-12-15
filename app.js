@@ -31,7 +31,7 @@
     ['screen-home', 'screen-room', 'name-input', 'create-btn', 'join-btn', 'code-input',
      'home-msg', 'install-btn', 'code-value', 'code-chip', 'share-btn', 'join-here-btn', 'leave-btn',
      'room-status', 'members', 'ptt', 'ptt-label', 'talker-line', 'talker-name',
-     'quality', 'budget', 'toast', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time', 'dial', 'dial-freq',
+     'quality', 'budget', 'toast', 'lv-out', 'lv-in', 'diag', 'notify-btn', 'vm-btn', 'vm-line', 'vm-time', 'dial', 'dial-freq',
      'rooms-list', 'rooms-empty', 'back-btn', 'room-title', 'line-wrap', 'web-nodes', 'web-edges', 'web-pulses', 'web-field', 'room-world', 'hint', 'room-foot', 'line-track', 'line-caption', 'vm-clear-btn', 'exit-btn', 'gate'].forEach(function (k) {
       el[k.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); })] = $(k);
     });
@@ -1151,10 +1151,27 @@
     el.ptt.classList.toggle('is-talking', r.talker === r.myId);
     el.pttLabel.textContent = r.hostGone ? 'الروم قفلت' : (other ? 'استنى' : (r.talker === r.myId ? 'على الهوا' : 'اتكلم'));
     if (el.ptt) el.ptt.classList.toggle('is-dead', !!r.hostGone);
+    if (el.diag && !el.diag.hidden) { /* بيتملا في الرندر */ }
     el.talkerLine.hidden = !other;
     if (other) el.talkerName.textContent = memberName(r, r.talker);
     var n = r.members.size + 1;
     var reconnecting = !r.isDir && !r.hostGone && !!r.hostDownAt && !(r.hostConn && r.hostConn.open);
+    try {
+      var RS = window.RELAY && window.RELAY.state;
+      if (el.lvOut && RS) el.lvOut.style.width = Math.min(100, Math.round((RS.capPeak || 0) * 100)) + '%';
+      if (el.lvIn && RS) el.lvIn.style.width = Math.min(100, Math.round((RS.peak || 0) * 100)) + '%';
+      if (el.diag && !el.diag.hidden && RS) {
+        el.diag.textContent = [
+          'relay: ' + (RS.mode || '-') + ' ws=' + (RS.ws ? RS.ws.readyState : -1),
+          'ctx: ' + (RS.ctx ? RS.ctx.state : '-') + '  rate=' + (RS.ctxRate || (RS.ctx ? RS.ctx.sampleRate : '-')) + '  ratio=' + (RS.ratio || '-'),
+          'frames out: ' + (RS.sent || 0) + '   in: ' + (RS.recv || 0) + '  dup: ' + (RS.dup || 0) + '  bad: ' + (RS.bad || 0),
+          'sent fps: ' + (RS.fpsSent || 0) + '   frame bytes: ' + (RS.bytes && RS.sent ? Math.round(RS.bytes / RS.sent) : '-'),
+          'mic peak: ' + (RS.capPeak || 0).toFixed(3) + '  rms: ' + (RS.capRms || 0).toFixed(3) + '  gain: ' + (RS.gainUsed || 1).toFixed(2),
+          'play peak: ' + (RS.peak || 0).toFixed(3) + '  played: ' + (RS.sound || 0),
+          'fps: ' + (window.WORLD && window.WORLD.fps ? window.WORLD.fps : '-')
+        ].join('\n');
+      }
+    } catch (e) {}
     var rws = (window.RELAY && window.RELAY.state && window.RELAY.state.ws) ? window.RELAY.state.ws.readyState : -1;
     var relayUp = r.relayMode && rws === 1, relayDown = r.relayMode && rws !== 1;
     status(r.hostGone ? 'اللي فتح الروم خرج'
@@ -1438,6 +1455,11 @@
       peekCode(el.codeInput.value);
     });
     el.codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom(); });
+    if (el.roomStatus) el.roomStatus.addEventListener('click', function () {
+      if (!el.diag) return;
+      el.diag.hidden = !el.diag.hidden;
+      render();
+    });
     el.backBtn.addEventListener('click', backHome);
     if (el.exitBtn) el.exitBtn.addEventListener('click', function () {
       var r = active(); if (!r) return;
