@@ -376,3 +376,9 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
   transition:opacity var(--t-fast) var(--ease);pointer-events:none}
 .receipt.show{opacity:.95}
 .receipt.miss{color:var(--ink-3)}
+
+/* شاشة قصيرة: مساحة أوسع بين البلورة وزرار الكلام */
+@media (max-height:660px){
+  .stage{padding-top:14px}
+  .bands{margin:14px auto 4px}
+}
