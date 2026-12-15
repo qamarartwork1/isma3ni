@@ -86,6 +86,7 @@
     }).then(function (stream) {
       S.localStream = stream;
       stream.getAudioTracks().forEach(function (t) { t.enabled = true; });
+      watchMic(stream);
       return stream;
     }).catch(function (e) { S.micP = null; throw e; });
     return S.micP;
@@ -337,6 +338,7 @@
     if (!existing) {
       var r = newRoom(code, name);
       r.role = asHost ? 'host' : 'guest';
+      r.mine = !!asHost;
       r.myId = asHost ? ('hts' + code + 'h') : ('hts' + code + randCode(5));
       S.rooms.set(code, r);
       if (remember) saveRooms();
@@ -391,7 +393,7 @@
   function saveRooms() {
     try {
       var list = [];
-      S.rooms.forEach(function (r) { list.push({ code: r.code, name: r.name, linkKey: r.linkKey || '' }); });
+      S.rooms.forEach(function (r) { list.push({ code: r.code, name: r.name, mine: !!r.mine, linkKey: r.linkKey || '' }); });
       localStorage.setItem(ROOMS_KEY, JSON.stringify(list));
     } catch (e) {}
   }
@@ -401,6 +403,7 @@
       list.forEach(function (item) {
         if (!item || !item.code) return;
         var r = newRoom(cleanCode(item.code), item.name);
+        r.mine = !!item.mine;
         if (r.code.length !== CODE_LEN) return;
         S.rooms.set(r.code, r);
       });
@@ -1155,7 +1158,7 @@
     var rws = (window.RELAY && window.RELAY.state && window.RELAY.state.ws) ? window.RELAY.state.ws.readyState : -1;
     var relayUp = r.relayMode && rws === 1, relayDown = r.relayMode && rws !== 1;
     status(r.hostGone ? 'اللي فتح الروم خرج'
-      : relayDown ? 'بنوصل بالريلاي…'
+      : relayDown ? (window.RELAY.state.slowHard ? 'الخط مش راجع — اقفل الصفحة وافتحها' : (window.RELAY.state.slow ? 'الخط بطيء — بنحاول تاني' : 'بنوصل بالريلاي…'))
       : relayUp ? (n > 1 ? n + ' على الخط • ريلاي' : 'على الريلاي — مستنيين حد')
       : (reconnecting || r.members.size === 0) ? (r.isDir ? 'الخط فاضي — ابعت الكود' : 'بنوصل…')
       : n + ' على الخط');
@@ -1249,6 +1252,17 @@
     try { el.nameInput.focus(); } catch (e) {}
     return false;
   }
+  function watchMic(stream) {
+    try {
+      stream.getAudioTracks().forEach(function (t) {
+        t.addEventListener('ended', function () {
+          try { var r = active(); if (r && r.talker === r.myId) releaseTalk(); } catch (e) {}
+          hint('المايك اتقفل — اديله إذن من جديد وافتح الصفحة', 9000);
+        });
+        t.addEventListener('mute', function () { hint('المايك بيتقفل لحظياً — استنى ثانية', 3000); });
+      });
+    } catch (e) {}
+  }
   function micError(err) {
     var t = err && err.name;
     var msg = t === 'NotAllowedError' ? 'المتصفح عايز إذن المايك. اديله وجرب.'
@@ -1288,6 +1302,8 @@
     var mic = getMic();
     var invited = false;
     try { invited = (new URLSearchParams(location.search).get('r') || '') !== '' && cleanCode(new URLSearchParams(location.search).get('r')) === code; } catch (e) {}
+    var own = S.rooms.get(code);
+    if (own && (own.mine || own.role === 'host')) { enterRoom(code, own.name, true, true); return; }   // كودك انت: بترجع لرومك مش بتدخل ضيف
     enterRoom(code, '', false, invited);   // بالكود بس: بيدخل ومش بتتحفظ
     startKeepAlive();
     mic.then(function () { render(); }).catch(function (e) { micError(e); leaveRoom(code); });
@@ -1520,6 +1536,30 @@
     loadRooms();
     renderHome();
     if ('Notification' in window && Notification.permission === 'granted') S.notifyOn = true;
+    document.addEventListener('visibilitychange', function () {
+      try {
+        if (document.hidden) return;
+        var r = active();
+        if (!r) return;
+        if (window.RELAY && window.RELAY.state && window.RELAY.state.ctx && window.RELAY.state.ctx.state === 'suspended') window.RELAY.state.ctx.resume().catch(function () {});
+        if (r.relayMode && window.RELAY && (!window.RELAY.state.ws || window.RELAY.state.ws.readyState > 1)) { try { window.RELAY.stop(); } catch (e) {} r.relayMode = false; startRelay(r); }
+        render();
+      } catch (e) {}
+    });
+    // فتح التطبيق = انت داخل روم بكود جاهز، من غير أي كتابة
+    setTimeout(function () {
+      try {
+        if (S.mode === 'room' || !S.myName) return;
+        var q = '';
+        try { q = new URLSearchParams(location.search).get('r') || ''; } catch (e) {}
+        if (q) return;                                  // جاي من لينك دعوة: يدوس ادخل
+        var last = null;
+        S.rooms.forEach(function (r) { if (r.mine || r.role === 'host') last = r; });
+        if (last) enterRoom(last.code, last.name, true, true);
+        else if (navigator.onLine === false) { if (el.homeMsg) el.homeMsg.textContent = 'مفيش نت — افتح الشبكة وجرب تاني.'; }
+        else createRoom();
+      } catch (e) {}
+    }, 1500);
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
     }
