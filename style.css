@@ -172,6 +172,10 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .room-id{display:flex;flex-direction:column;align-items:center;gap:2px}
 .room-title{display:none}
 .code-chip{background:none;border:0;padding:0;cursor:pointer}
+.gate-mini{margin-top:18px;opacity:.72}
+.gate-mini .field-label{font-size:11px;color:var(--ink-3)}
+.gate-mini .code-input{max-width:132px}
+.gate-mini .join-row{opacity:.9}
 .code-value{
   font-size:22px;font-weight:700;letter-spacing:.3em;color:var(--ink-1);
   text-shadow:0 0 22px rgba(59,240,176,.28);
