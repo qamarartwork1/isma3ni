@@ -1568,8 +1568,13 @@
       try {
         if (S.mode === 'room' || !S.myName) return;
         var q = '';
-        try { q = new URLSearchParams(location.search).get('r') || ''; } catch (e) {}
-        if (q) return;                                  // جاي من لينك دعوة: يدوس ادخل
+        try { q = cleanCode(new URLSearchParams(location.search).get('r') || ''); } catch (e) {}
+        if (q && q.length === CODE_LEN) {               // لينك دعوة: بيدخل لوحده
+          var inv = S.rooms.get(q);
+          if (inv && (inv.mine || inv.role === 'host')) { enterRoom(q, inv.name, true, true); return; }
+          enterRoom(q, '', false, true);
+          return;
+        }
         var last = null;
         S.rooms.forEach(function (r) { if (r.mine || r.role === 'host') last = r; });
         if (last) enterRoom(last.code, last.name, true, true);
