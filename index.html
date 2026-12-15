@@ -51,15 +51,6 @@
       </button>
 
 
-      <div class="gate" id="gate">
-      <span class="field-label">عندك كود؟</span>
-      <p id="code-hint" class="code-hint" aria-live="polite"></p>
-      <div class="join-row">
-        <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="6"
-               placeholder="······" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="كود الغرفة">
-        <button id="join-btn" class="btn btn-ghost" type="button">ادخل</button>
-      </div>
-      </div>
       <p id="home-msg" class="msg" role="status"></p>
     </div>
 
@@ -68,6 +59,16 @@
       <p id="rooms-empty" class="rooms-empty">مفيش روم. افتح واحد.</p>
       <ul id="rooms-list" class="rooms-list"></ul>
     </section>
+
+    <div class="gate gate-mini" id="gate">
+      <span class="field-label">واحد بعتلك كود؟ اكتبه هنا وادخل</span>
+      <p id="code-hint" class="code-hint" aria-live="polite"></p>
+      <div class="join-row">
+        <input id="code-input" class="code-input" type="text" inputmode="latin" maxlength="6"
+               placeholder="······" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="كود الغرفة">
+        <button id="join-btn" class="btn btn-ghost" type="button">ادخل</button>
+      </div>
+    </div>
 
     <button id="install-btn" class="install" type="button" hidden>حطها على الشاشة</button>
   </section>
