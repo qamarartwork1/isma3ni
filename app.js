@@ -7,6 +7,7 @@
 
   var ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   var ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  var PC_CFG = { iceServers: ICE, iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' };
   var OPUS = 'maxaveragebitrate=24000;usedtx=1;useinbandfec=1;stereo=0;sprop-stereo=0;ptime=20;minptime=10';
   var MAX_BITRATE = 24000;
   var TALK_LEVEL = 0.012;
@@ -67,15 +68,17 @@
   // ---------- المايك ----------
   function getMic() {
     if (S.localStream) return Promise.resolve(S.localStream);
+    if (S.micP) return S.micP;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('browser'));
-    return navigator.mediaDevices.getUserMedia({
+    S.micP = navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, latency: 0.01 },
       video: false
     }).then(function (stream) {
       S.localStream = stream;
       stream.getAudioTracks().forEach(function (t) { t.enabled = true; });
       return stream;
-    });
+    }).catch(function (e) { S.micP = null; throw e; });
+    return S.micP;
   }
   function micTrack() { return S.localStream ? S.localStream.getAudioTracks()[0] : null; }
 
@@ -185,6 +188,9 @@
       navigator.mediaSession.playbackState = 'playing';
     } catch (e) {}
   }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && S.mode === 'room') { S.wakeLock = null; requestWakeLock(); }
+  });
   function requestWakeLock() {
     try {
       if ('wakeLock' in navigator && !S.wakeLock) {
@@ -283,7 +289,7 @@
   // ---------- بيّر الغرفة ----------
   function startRoomPeer(r) {
     destroyPeer(r);
-    r.peer = new Peer(r.myId, { config: { iceServers: ICE }, debug: 1 });
+    r.peer = new Peer(r.myId, { config: PC_CFG, debug: 1 });
     r.peer.on('open', function () {
       if (r.role === 'host') { r.isDir = true; broadcastRoster(r); render(); }
       else { connectToHost(r); }
@@ -453,6 +459,10 @@
 
   function makeCall(r, id) {
     var m = r.members.get(id); if (!m || !r.peer || r.peer.destroyed) return;
+    if (!S.localStream) {
+      getMic().then(function () { var mm = r.members.get(id); if (mm && !mm.call && !S.leaving) makeCall(r, id); }).catch(function () {});
+      return;
+    }
     var call;
     try { call = r.peer.call(id, S.localStream, { metadata: { name: S.myName }, sdpTransform: tuneOpus }); }
     catch (e) { m.calling = false; return; }
@@ -471,16 +481,33 @@
     call.on('close', function () { onCallClosed(r, id); });
     call.on('error', function () { onCallClosed(r, id); });
     if (call.peerConnection) {
+      var pc = call.peerConnection, restarted = 0;
       call.peerConnection.addEventListener('connectionstatechange', function () {
-        if (call.peerConnection.connectionState === 'failed') onCallClosed(r, id);
+        var st = pc.connectionState;
+        if (st === 'disconnected') {
+          clearTimeout(m.iceT);
+          m.iceT = setTimeout(function () {
+            if (pc.connectionState !== 'disconnected') return;
+            try { pc.restartIce(); restarted++; } catch (e) {}
+            if (restarted > 2) onCallClosed(r, id);
+          }, 1800);
+        } else if (st === 'failed') {
+          if (restarted < 1) { try { pc.restartIce(); restarted++; } catch (e) { onCallClosed(r, id); } }
+          else onCallClosed(r, id);
+        } else if (st === 'connected' || st === 'completed') {
+          clearTimeout(m.iceT);
+          if (r.weak) { r.weak = false; render(); }
+        }
         render();
       });
     }
   }
   function onIncomingCall(r, call) {
     addMember(r, call.peer, (call.metadata && call.metadata.name) || 'تليفون');
-    try { call.answer(S.localStream, { sdpTransform: tuneOpus }); } catch (e) {}
+    var st = S.localStream;
+    try { call.answer(st || new MediaStream(), { sdpTransform: tuneOpus }); } catch (e) {}
     wireCall(r, call, call.peer);
+    if (!st) getMic().then(function () { render(); }).catch(function () {});
   }
   function onCallClosed(r, id) {
     var m = r.members.get(id); if (!m) return;
@@ -488,7 +515,9 @@
     if (m.el) { try { m.el.srcObject = null; } catch (e) {} }
     if (r.members.has(id) && !S.leaving) {
       clearTimeout(m.timer);
-      m.timer = setTimeout(function () { if (r.members.has(id) && !r.members.get(id).call) { r.members.get(id).calling = true; makeCall(r, id); } }, 1500);
+      r.callRetry = Math.min((r.callRetry || 0) + 1, 5);
+      var wait = Math.min(8000, 700 * Math.pow(1.7, r.callRetry)) + Math.random() * 400;
+      m.timer = setTimeout(function () { if (r.members.has(id) && !r.members.get(id).call) { r.members.get(id).calling = true; makeCall(r, id); } }, wait);
     }
     render();
   }
@@ -548,6 +577,7 @@
   }
   function micOn(r, on) {
     var t = micTrack();
+    if (on && !t) { getMic().then(function () { micOn(r, on); }).catch(function () {}); return; }
     r.members.forEach(function (m) {
       if (!m.sender) return;
       try { m.sender.replaceTrack(on ? t : null).catch(function () {}); } catch (e) {}
@@ -617,6 +647,7 @@
           el.quality.textContent = 'تأخير ' + (ms < 10 ? '<10' : ms) + ' ملى' + (lossPct > 1 ? ' • فقد ' + lossPct.toFixed(0) + '%' : ' • تمام');
           el.quality.className = lossPct > 5 ? 'q bad' : (lossPct > 1 ? 'q warn' : 'q ok');
           r.weak = (lossPct > 5 || ms > 400);
+          adaptBitrate(r, lossPct, ms);
           if (S.active === r.code && el.lineWrap) el.lineWrap.classList.toggle('is-weak', !!r.weak);
         }
       }
@@ -627,6 +658,25 @@
       } else if (r.talker !== r.myId && (nowMs() - r.talkHintAt > 2000)) {
         if ((levels[r.talker] || 0) < TALK_LEVEL * 0.5) { r.talker = null; render(); }
       }
+    });
+  }
+  function adaptBitrate(r, lossPct, ms) {
+    var target = 24000;
+    if (lossPct > 4 || ms > 350) target = 12000;
+    else if (lossPct > 1 || ms > 200) target = 16000;
+    if (r.bitrateTarget === target) return;
+    r.bitrateTarget = target;
+    r.members.forEach(function (m) {
+      var pc = m.call && m.call.peerConnection; if (!pc) return;
+      try {
+        pc.getSenders().forEach(function (sn) {
+          if (!sn.track || sn.track.kind !== 'audio') return;
+          var p = sn.getParameters();
+          if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+          p.encodings[0].maxBitrate = target;
+          sn.setParameters(p).catch(function () {});
+        });
+      } catch (e) {}
     });
   }
   function startStats(r) { stopStats(r); r.statsTimer = setInterval(function () { pollStats(r); }, STATS_EVERY); pollStats(r); }
@@ -1027,20 +1077,21 @@
   function createRoom() {
     if (!netOk()) return;
     readName();
-    getMic().then(function () {
-      var code = randCode(4);
-      enterRoom(code, '', true);
-      startKeepAlive();
-      var r = active();
-      if (r && r.role === 'guest') { toast('دخلت الروم ' + code, 2600); }
-    }).catch(micError);
+    var code = randCode(4);
+    var mic = getMic();
+    enterRoom(code, '', true);          // الروم بيفتح على طول، والمايك بيجهز في نفس الوقت
+    startKeepAlive();
+    mic.then(function () { render(); }).catch(function (e) { micError(e); leaveRoom(code); });
   }
   function joinRoom() {
     if (!netOk()) return;
     var code = cleanCode(el.codeInput.value);
     if (code.length !== 4) { el.homeMsg.textContent = 'الكود ٤ حروف — راجعه تاني.'; return; }
     readName();
-    getMic().then(function () { enterRoom(code); }).catch(micError);
+    var mic = getMic();
+    enterRoom(code);
+    startKeepAlive();
+    mic.then(function () { render(); }).catch(function (e) { micError(e); leaveRoom(code); });
   }
 
   function shareUrl(code) {
@@ -1346,6 +1397,7 @@
   }
 
   window.__hts = {
+    getPcs: function () { var r = active(); var out = []; if (r) r.members.forEach(function (m) { if (m.call && m.call.peerConnection) out.push(m.call.peerConnection); }); return out; },
     S: S, active: active, enterRoom: enterRoom, leaveRoom: leaveRoom, switchRoom: switchRoom,
     createRoom: createRoom, joinRoom: joinRoom, requestTalk: requestTalk, releaseTalk: releaseTalk,
     toggleRec: toggleRec, tuneOpus: tuneOpus, render: render, renderHome: renderHome
