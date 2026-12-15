@@ -103,13 +103,25 @@
     if (++SEEN_N > 4000) { SEEN = {}; SEEN_N = 0; }
     var u8 = bytes.subarray(8);
     R.recv++;
-    if (R.onFrame) { try { R.onFrame(); } catch (err) {} }
     if (!R.ctx) return;
-    var now = abs(); if (R.playAt < now) R.playAt = now + R.jitter;
+    var t = R.ctx.currentTime;                       // ساعة الـ AudioContext مش ساعة الحائط
+    if (!R.playAt || R.playAt < t || R.playAt > t + 0.5) R.playAt = t + (R.jitter || 120) / 1000;
     var buf = R.ctx.createBuffer(1, u8.length, OUT_SR), ch = buf.getChannelData(0);
     for (var i = 0; i < u8.length; i++) ch[i] = ulaw2lin(u8[i]) / 32768;
-    var s = R.ctx.createBufferSource(); s.buffer = buf; s.connect(R.ctx.destination);
-    s.start(R.playAt / 1000); R.playAt += (u8.length / OUT_SR) * 1000;
+    var s = R.ctx.createBufferSource(); s.buffer = buf;
+    s.connect(R.an || R.ctx.destination);
+    var at = R.playAt;
+    s.start(at); R.playAt += u8.length / OUT_SR;
+  }
+  function peak() {
+    try {
+      if (!R.an) return 0;
+      var a = new Float32Array(R.an.fftSize);
+      R.an.getFloatTimeDomainData(a);
+      var m = 0; for (var i = 0; i < a.length; i++) { var v = a[i] < 0 ? -a[i] : a[i]; if (v > m) m = v; }
+      R.peak = m;
+      return m;
+    } catch (e) { return 0; }
   }
   // مفتاح الروم بيسافر مع اللينك؛ اللي داخل بالكود بياخده مشفّر بمفتاح الكود
   function sendKeyTo() {
@@ -176,6 +188,19 @@
       R.keys = ks.filter(function (k) { return !!k; });
     });
     R.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
+    try {
+      R.an = R.ctx.createAnalyser(); R.an.fftSize = 256; R.an.connect(R.ctx.destination);
+      if (!R.watch) R.watch = setInterval(function () {
+        var lvl = peak();
+        if (lvl > 0.01) {
+          R.sound = (R.sound || 0) + 1;
+          if (R.onFrame) { try { R.onFrame(); } catch (e) {} }   // الإيصال يعني: صوت خرج من السماعة
+        }
+      }, 40);
+      document.addEventListener('pointerdown', function () {
+        try { if (R.ctx && R.ctx.state === 'suspended') R.ctx.resume(); } catch (e) {}
+      }, { passive: true });
+    } catch (e) { R.an = null; }
     connect();
     if (!stream) return;
     try {
