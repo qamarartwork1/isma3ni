@@ -41,9 +41,15 @@
     var s = ((mant << 3) + 0x84) << exp; s -= 0x84; return sign ? -s : s;
   }
 
+  var SOCKETS = [];
   function connect() {
     if (!R.code || R.stop) return;
+    if (R.ws && R.ws.readyState <= 1) return;              // سوكت شغال خلاص: مفيش تاني
     try { R.ws = new WebSocket(URL_BASE + '?room=' + R.code); } catch (e) { return; }
+    SOCKETS.push(R.ws);
+    // اقفل أي سوكت قديم لنفس الروم لسه مفتوح
+    SOCKETS.forEach(function (w) { if (w !== R.ws && w.readyState <= 1) { try { w.close(); } catch (e) {} } });
+    SOCKETS = SOCKETS.filter(function (w) { return w.readyState <= 1; });
     R.ws.binaryType = 'arraybuffer';
     R.openAt = Date.now(); R.opened = false; R.slow = false;
     clearTimeout(R.openT);
@@ -193,6 +199,8 @@
     R.stop = true; R.on = false; R.code = null; R.mode = 'idle';
     SEEN = {}; SEEN_N = 0;
     try { if (R.ws) R.ws.close(); } catch (e) {}
+    try { SOCKETS.forEach(function (w) { try { w.close(); } catch (e) {} }); } catch (e) {}
+    SOCKETS = [];
     R.ws = null;
     try { if (R.proc) { R.proc.disconnect(); R.proc.onaudioprocess = null; } } catch (e) {}
     try { if (R.src) R.src.disconnect(); } catch (e) {}
