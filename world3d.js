@@ -319,8 +319,9 @@
     gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0);
   }
 
+  var dprScale = 1;
   function resize() {
-    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5) * dprScale;
     var w = window.innerWidth, h = window.innerHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     cv.style.width = w + 'px'; cv.style.height = h + 'px';
@@ -411,6 +412,11 @@
       frames = 0; fpsT = now;
       window.WORLD.quality = quality;
       if (!lockQ && window.WORLD.fps && window.WORLD.fps < 26 && quality === 2) quality = 1;
+      // تليفون تعبان: نقلل البكسلات كمان عشان الصوت يفضل سليم والواجهة متتعبش
+      if (!lockQ && window.WORLD.fps) {
+        if (window.WORLD.fps < 14 && dprScale > 0.6) { dprScale = 0.6; resize(); }
+        else if (window.WORLD.fps > 30 && dprScale < 1) { dprScale = 1; resize(); }
+      }
     }
     if (!reduce) raf = requestAnimationFrame(frame);
   }
