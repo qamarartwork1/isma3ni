@@ -1181,6 +1181,8 @@
   }
   function startRelay(r) {
     if (!window.RELAY || r.relayMode) return;
+    if (r.relayStarted) { r.relayMode = true; return; }   // مرة واحدة لكل روم
+    r.relayStarted = true;
     r.relayMode = true;
     if (window.RELAY && window.RELAY.state) {
       window.RELAY.state.onTalk = function (on) { if (on) r.relayAckPending = true; };
@@ -1205,7 +1207,11 @@
   function stopRelay(r) {
     if (!r || !r.relayMode) return;
     r.relayMode = false;
-    try { if (window.RELAY) window.RELAY.stop(); } catch (e) {}
+    try {
+      if (!window.RELAY) return;
+      if (window.RELAY.state && window.RELAY.state.code && window.RELAY.state.code !== r.code) return;  // مش بنقفل خط روم تانية
+      window.RELAY.stop();
+    } catch (e) {}
   }
   function openRoomScreen() {
     S.mode = 'room';
