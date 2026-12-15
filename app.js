@@ -1505,6 +1505,7 @@
   }
 
   function init() {
+    if (el.dial) { el.dial.classList.remove('is-on'); el.dial.style.display = 'none'; }
     if (el.codeInput) {
       ['input', 'change', 'keyup'].forEach(function (ev) { el.codeInput.addEventListener(ev, gateLen); });
       gateLen();
@@ -1712,7 +1713,10 @@
   function scanStart(e) {
     if (SCAN.ctx && SCAN.ctx.state === 'suspended') SCAN.ctx.resume();
     SCAN.on = true; SCAN.armed = false; SCAN.x0 = e.clientX;
-    if (el.dial && S.active) el.dial.classList.add('is-on');   // التردد جوه الروم بس
+    if (el.dial) {
+      if (S.active) { el.dial.style.display = ''; el.dial.classList.add('is-on'); }
+      else { el.dial.classList.remove('is-on'); el.dial.style.display = 'none'; }   // التردد جوه الروم بس
+    }
     if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.16, SCAN.ctx.currentTime, 0.05);
     scanApply(SCAN.band);
   }
@@ -1739,7 +1743,7 @@
     if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.02, SCAN.ctx.currentTime, 0.25);
     clearTimeout(SCAN.off);
     SCAN.off = setTimeout(function () {
-      if (el.dial) el.dial.classList.remove('is-on');
+      if (el.dial) { el.dial.classList.remove('is-on'); if (!S.active) el.dial.style.display = 'none'; }
       if (SCAN.master) SCAN.master.gain.setTargetAtTime(0, SCAN.ctx.currentTime, 0.2);
     }, 1400);
   }
