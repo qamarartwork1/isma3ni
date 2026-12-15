@@ -68,7 +68,11 @@ body{
 #screen-home{gap:0}
 
 .brand{padding:6px 0 0;text-align:center;flex:0 0 auto}
-.brand-mark{height:20px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.brand-mark{height:20px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;position:relative;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.brand-mark::before{content:'';position:absolute;width:56px;height:56px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%}
+.brand-mark .brand-gem{transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease),filter var(--t-fast) var(--ease)}
+.brand-mark.is-press .brand-gem{transform:rotate(45deg) scale(1.22);box-shadow:0 0 26px rgba(59,240,176,.85),0 0 60px rgba(139,107,255,.55);filter:brightness(1.15)}
 .brand-gem{
   width:16px;height:16px;transform:rotate(45deg);border-radius:2px;
   background:linear-gradient(135deg,#ffffff,var(--mint) 60%,var(--violet));
@@ -320,8 +324,9 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
 .splash-net{display:none}
 
 .dial{
-  margin:-8px 0 16px;
-  display:flex;align-items:baseline;justify-content:center;gap:6px;
+  margin:0;
+  position:fixed;right:18px;left:auto;top:calc(env(safe-area-inset-top, 0px) + 54px);
+  display:flex;align-items:baseline;justify-content:flex-end;gap:5px;
   font-size:12px;font-weight:600;color:var(--mint);opacity:0;
   transition:opacity var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
   font-variant-numeric:tabular-nums;pointer-events:none;
@@ -357,7 +362,7 @@ input[type=text]::selection{background:rgba(59,240,176,.25)}
    الحضور: نطاقات اللي في الروم على الشريط
    ============================================================ */
 .bands{position:relative;margin:18px auto 6px;width:min(260px,68vw);height:16px;display:flex;align-items:center;justify-content:center;pointer-events:none}
-.band-track{position:relative;width:100%;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.10),rgba(255,255,255,.22),rgba(255,255,255,.10))}
+.band-track{position:relative;width:100%;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.14) 50%,rgba(255,255,255,.04))}
 .band-dot{position:absolute;top:-4px;width:3px;height:10px;border-radius:1px;background:rgba(255,255,255,.28);transform:translateX(-1px);
   transition:background var(--t-fast) var(--ease),height var(--t-fast) var(--ease),top var(--t-fast) var(--ease),opacity var(--t-fast) var(--ease)}
 .band-dot.is-me{background:rgba(167,139,250,.8)}
