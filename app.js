@@ -251,7 +251,7 @@
 
   // ---------- مسجّل الجلسة: أرقام حقيقية تقراها من الجهاز ----------
   var REC = (function () {
-    var K = 'hts_session', cur = null, t = null, warned = false;
+    var K = 'hts_session', cur = null, t = null, warned = false, ticks = 0;
     function load() { try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { return null; } }
     function save() { try { localStorage.setItem(K, JSON.stringify(cur)); } catch (e) {} }
     function sample() {
@@ -292,10 +292,27 @@
         cur = { start: Date.now(), code: code, sent: 0, recv: 0, bad: 0, resends: 0, reconnects: 0, receiptFails: 0, resumed: 0 };
       }
       cur.code = code; cur.startedAt = new Date(cur.start).toISOString(); save();
-      if (!t) t = setInterval(sample, 5000);
+      if (!t) t = setInterval(function () { sample(); if (++ticks % 12 === 0) beacon(); }, 5000);
       sample();
     }
-    function end() { if (cur) { cur.end = Date.now(); sample(); } }
+    var sent_ = { dur: 0, sent: 0, recv: 0, bad: 0, resends: 0, reconnects: 0, receiptFails: 0 };
+    function beacon() {
+      if (!cur) return;
+      var d = {
+        dur: (cur.dur || 0) - sent_.dur, sent: (cur.sent || 0) - sent_.sent, recv: (cur.recv || 0) - sent_.recv,
+        bad: (cur.bad || 0) - sent_.bad, resends: (cur.resends || 0) - sent_.resends,
+        reconnects: (cur.reconnects || 0) - sent_.reconnects, receiptFails: (cur.receiptFails || 0) - sent_.receiptFails,
+        mode: cur.mode || ''
+      };
+      if (d.dur <= 0 && d.sent <= 0 && d.recv <= 0) return;
+      sent_ = { dur: cur.dur || 0, sent: cur.sent || 0, recv: cur.recv || 0, bad: cur.bad || 0,
+                resends: cur.resends || 0, reconnects: cur.reconnects || 0, receiptFails: cur.receiptFails || 0 };
+      try {
+        fetch('https://isma3ni-relay.onrender.com/stat', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(d), keepalive: true }).catch(function () {});
+      } catch (e) {}
+    }
+    function end() { if (cur) { cur.end = Date.now(); sample(); beacon(); } }
     function fail() { if (cur) { cur.receiptFails = (cur.receiptFails || 0) + 1; save(); } }
     return { begin: begin, end: end, fail: fail, get: load };
   })();
@@ -335,6 +352,7 @@
     S.active = code;
     openRoomScreen();
     try { REC.begin(code); } catch (e) {}
+    try { if (!hintSeen('copy-' + code)) { hintDone('copy-' + code); setTimeout(function () { hint('دوس على الكود تنسخه، وابعت اللينك لصاحبك', 7000); }, 1200); } } catch (e) {}
   }
 
   function leaveRoom(code, keepEntry) {
@@ -1428,10 +1446,9 @@
     });
     el.codeChip.addEventListener('click', function () {
       var r = active(); if (!r) return;
-      var url = shareUrl(r.code);
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function () { toast('اللينك اتنسخ'); }, function () { toast('الكود: ' + r.code); });
-      } else toast('الكود: ' + r.code);
+        navigator.clipboard.writeText(r.code).then(function () { toast('الكود اتنسخ — ' + r.code, 2600); }, function () { toast('الكود: ' + r.code, 4000); });
+      } else toast('الكود: ' + r.code, 4000);
     });
     el.shareBtn.addEventListener('click', function () {
       var r = active(); if (!r) return;
@@ -1695,7 +1712,7 @@
   function scanStart(e) {
     if (SCAN.ctx && SCAN.ctx.state === 'suspended') SCAN.ctx.resume();
     SCAN.on = true; SCAN.armed = false; SCAN.x0 = e.clientX;
-    if (el.dial) el.dial.classList.add('is-on');
+    if (el.dial && S.active) el.dial.classList.add('is-on');   // التردد جوه الروم بس
     if (SCAN.master) SCAN.master.gain.setTargetAtTime(0.16, SCAN.ctx.currentTime, 0.05);
     scanApply(SCAN.band);
   }
